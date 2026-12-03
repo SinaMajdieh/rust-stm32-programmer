@@ -3,19 +3,17 @@ use gpui_kit::{
     AppContext, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, SharedString,
     Styled, Window,
     assets::IconName,
-    base::{Disableable, IndexPath, StyledExt, h_flex, input::TextareaState, v_flex},
+    base::{IndexPath, StyledExt, h_flex, input::TextareaState, v_flex},
     component::{
         ActiveTheme, Icon, Sizable,
-        alert::Alert,
         button::{Button, ButtonVariants},
         input::Textarea,
         select::{SearchableVec, Select, SelectItem, SelectState},
-        shimmer::ShimmerText,
     },
     div, rems,
 };
 
-use crate::{editor::stage::StageState, settings::Settings};
+use crate::settings::Settings;
 
 const MODEL_SELECT_PLACEHOLDER: &str =
     "for example \"Make the onboard LED blink every 2 seconds.\"";
@@ -55,28 +53,9 @@ pub enum PromptEvent {
 pub struct Prompt {
     prompt: Entity<TextareaState>,
     models: Entity<SelectState<SearchableVec<ModelOption>>>,
-    state: StageState,
 }
 
 impl EventEmitter<PromptEvent> for Prompt {}
-
-// impl StageView for Prompt {
-//     fn state(&self) -> &StageState {
-//         &self.state
-//     }
-//
-//     fn update_state(&mut self, state: StageState) {
-//         self.state = state;
-//     }
-//
-//     fn busy_message() -> &'static str {
-//         "Generating code..."
-//     }
-//
-//     fn success_message() -> &'static str {
-//         "Code generated successfully."
-//     }
-// }
 
 impl Prompt {
     /// Creates the generation form using the application's current settings.
@@ -115,19 +94,11 @@ impl Prompt {
                 .default_value("Make the onboard LED blink every 2 seconds.")
         });
 
-        Self {
-            prompt,
-            models,
-            state: StageState::Ready,
-        }
+        Self { prompt, models }
     }
 
     /// Validates the form and emits a generation request.
-    fn generate(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.state.is_busy() {
-            return;
-        }
-
+    pub(crate) fn generate(&mut self, cx: &mut Context<Self>) {
         let prompt = self.prompt.read(cx).text().to_string().trim().to_owned();
 
         if prompt.is_empty() {
@@ -140,48 +111,11 @@ impl Prompt {
 
         cx.emit(PromptEvent::Submit { prompt, model });
     }
-
-    /// Renders the current generation status, if it has a visible message.
-    fn render_status(&self) -> Option<impl IntoElement> {
-        match &self.state {
-            StageState::Busy(message) => Some(
-                div()
-                    .w_full()
-                    .h_flex()
-                    .items_center()
-                    .child(ShimmerText::new(message.clone()).text_lg().font_medium())
-                    .into_any_element(),
-            ),
-
-            StageState::Succeeded(message) => Some(
-                div()
-                    .w_full()
-                    .child(
-                        Alert::success("generation-success", message.clone())
-                            .title("Generation Completed"),
-                    )
-                    .into_any_element(),
-            ),
-
-            StageState::Failed(message) => Some(
-                div()
-                    .w_full()
-                    .child(
-                        Alert::error("generation-error", message.clone())
-                            .title("Generation Failed"),
-                    )
-                    .into_any_element(),
-            ),
-
-            StageState::Stale | StageState::Ready => None,
-        }
-    }
 }
 
 impl Render for Prompt {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let is_busy = self.state.is_busy();
 
         div()
             .size_full()
@@ -271,14 +205,12 @@ impl Render for Prompt {
                                     .primary()
                                     .label("Generate")
                                     .icon(IconName::Sparkles)
-                                    .disabled(is_busy)
                                     .rounded_md()
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.generate(window, cx);
+                                    .on_click(cx.listener(|this, _, _window, cx| {
+                                        this.generate(cx);
                                     })),
                             ),
                     ),
             )
-            .children(self.render_status())
     }
 }

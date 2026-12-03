@@ -6,7 +6,7 @@ use gpui_kit::{
 
 use crate::{
     components::workflow_stepper::{WorkflowStage, WorkflowStepper},
-    editor::generation::Generation,
+    editor::generation::{Generation, GenerationEvent, GenerationState},
 };
 
 /// Coordinates the project's generation, build, and deployment stages.
@@ -34,14 +34,19 @@ impl Editor {
         // let build = cx.new(|cx| Build::new(window, cx));
         // let deploy = cx.new(|cx| Deploy::new(window, cx));
 
-        //         let generation_subscription = cx.subscribe(
-        //             &generation,
-        //             |this, generation, event: &GenerationEvent, cx| match event {
-        //                 GenerationEvent::Submit { prompt, model } => {
-        //                     this.handle_generate(prompt.clone(), model.clone(), generation, cx);
-        //                 }
-        //             },
-        //         );
+        let generation_subscription = cx.subscribe(
+            &generation,
+            |this, _generation, event: &GenerationEvent, cx| match event {
+                GenerationEvent::ContinueToBuild => {}
+                GenerationEvent::StateChanged(state) => {
+                    if *state == GenerationState::Succeeded {
+                        this.workflow_stepper.update(cx, |stepper, cx| {
+                            stepper.set_stage(WorkflowStage::Build, cx)
+                        });
+                    }
+                }
+            },
+        );
         //
         //         let build_subscription =
         //             cx.subscribe(&build, |this, build, event: &BuildEvent, cx| match event {
@@ -63,7 +68,7 @@ impl Editor {
             // build,
             // deploy,
             _subscriptions: vec![
-                // generation_subscription,
+                generation_subscription,
                 // build_subscription,
                 // deploy_subscription,
             ],

@@ -8,11 +8,37 @@ use gpui_kit::{
 
 use crate::components::status_marker::{self, StageStatus};
 
-pub struct GenerationProgress;
+#[repr(u8)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum GenerationStep {
+    #[default]
+    Preparing,
+    Generating,
+    Applying,
+    Saving,
+}
+
+#[derive(Default, Debug, Clone, Copy)]
+pub struct GenerationProgress {
+    current_step: GenerationStep,
+}
 
 impl GenerationProgress {
     pub fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
-        Self
+        Self::default()
+    }
+
+    pub fn set_step(&mut self, step: GenerationStep, cx: &mut Context<Self>) {
+        self.current_step = step;
+        cx.notify();
+    }
+
+    fn status(&self, step: GenerationStep) -> StageStatus {
+        match step.cmp(&self.current_step) {
+            std::cmp::Ordering::Less => StageStatus::Succeeded,
+            std::cmp::Ordering::Equal => StageStatus::Running,
+            std::cmp::Ordering::Greater => StageStatus::Waiting,
+        }
     }
 }
 
@@ -50,14 +76,27 @@ impl Render for GenerationProgress {
             )
             // Tasks
             .child(
-                div().v_flex().p_4().gap_4().bg(theme.colors.secondary).border_color(theme.colors.border).border_1().rounded_md().child(
-                    status_marker::stage_marker("Analyzing your prompt", StageStatus::Succeeded, cx)
-                ).child(
-                    status_marker::stage_marker("Generating code", StageStatus::Running, cx)
-                )
-                .child(
-                    status_marker::stage_marker("Finilizing", StageStatus::Waiting, cx)
-                )
+                div().v_flex().p_4().gap_4().bg(theme.colors.secondary).border_color(theme.colors.border).border_1().rounded_md()
+                    .child(status_marker::stage_marker(
+                        "Preparing generation",
+                        self.status(GenerationStep::Preparing),
+                        cx,
+                    ))
+                    .child(status_marker::stage_marker(
+                        "Generating code",
+                        self.status(GenerationStep::Generating),
+                        cx,
+                    ))
+                    .child(status_marker::stage_marker(
+                        "Applying generated code",
+                        self.status(GenerationStep::Applying),
+                        cx,
+                    ))
+                    .child(status_marker::stage_marker(
+                        "Saving project",
+                        self.status(GenerationStep::Saving),
+                        cx,
+                    )),
             )
     }
 }

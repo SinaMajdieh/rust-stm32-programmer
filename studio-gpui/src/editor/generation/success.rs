@@ -1,5 +1,5 @@
 use gpui_kit::{
-    Context, IntoElement, ParentElement, Render, Styled, Window,
+    Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window,
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
     component::{
@@ -8,6 +8,12 @@ use gpui_kit::{
     },
     div,
 };
+
+pub enum GenerationSuccessEvent {
+    Continue,
+}
+
+impl EventEmitter<GenerationSuccessEvent> for GenerationSuccess {}
 
 pub struct GenerationSuccess;
 
@@ -84,7 +90,10 @@ impl Render for GenerationSuccess {
                             .primary()
                             .label("Continue")
                             .child(Icon::new(IconName::MoveRight).large())
-                            .rounded_md(),
+                            .rounded_md()
+                            .on_click(cx.listener(|_this, _event, _window, cx| {
+                                cx.emit(GenerationSuccessEvent::Continue);
+                            })),
                     ),
             )
         // .child(

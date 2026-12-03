@@ -28,7 +28,7 @@ available_models = [
 [llm.ollama.client]
 url = "http://localhost:11434"
 keep_alive = "5m"
-request_timeout = 120
+request_timeout = 5
 
 [llm.ollama.generation]
 temperature = 0.01

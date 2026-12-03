@@ -1,5 +1,5 @@
 use gpui_kit::{
-    Context, IntoElement, ParentElement, Render, Styled, Window,
+    Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window,
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
     component::{
@@ -9,6 +9,13 @@ use gpui_kit::{
     },
     div,
 };
+
+pub enum GenerationFailEvent {
+    BackToPrompt,
+    Regenerate,
+}
+
+impl EventEmitter<GenerationFailEvent> for GenerationFailed {}
 
 pub struct GenerationFailed {
     error: String,
@@ -101,6 +108,9 @@ impl Render for GenerationFailed {
                                     .px_6()
                                     .py_4()
                                     .rounded_xl()
+                                    .on_click(cx.listener(|_this, _event, _window, cx| {
+                                        cx.emit(GenerationFailEvent::Regenerate);
+                                    }))
                                     .child(
                                         h_flex()
                                             .w_full()
@@ -139,6 +149,9 @@ impl Render for GenerationFailed {
                                     .border_2()
                                     .border_color(theme.colors.border)
                                     .bg(theme.colors.secondary)
+                                    .on_click(cx.listener(|_this, _event, _window, cx| {
+                                        cx.emit(GenerationFailEvent::BackToPrompt);
+                                    }))
                                     .child(
                                         h_flex()
                                             .w_full()

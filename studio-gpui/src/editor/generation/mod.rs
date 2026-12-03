@@ -3,6 +3,8 @@ mod progress;
 mod prompt;
 mod success;
 
+use std::time::Duration;
+
 use backend::{
     GenerationError, LlmGenerator, ModelId,
     project::{GenerationRequest, Project},
@@ -17,11 +19,17 @@ pub use prompt::Prompt;
 pub use success::GenerationSuccess;
 
 use crate::{
-    editor::generation::prompt::PromptEvent, settings::Settings, tokio_runtime::TokioRuntime,
+    editor::generation::{
+        fail::GenerationFailEvent, progress::GenerationStep, prompt::PromptEvent,
+        success::GenerationSuccessEvent,
+    },
+    settings::Settings,
+    tokio_runtime::TokioRuntime,
 };
 
 pub enum GenerationEvent {
-    PromptSubmited,
+    StateChanged(GenerationState),
+    ContinueToBuild,
 }
 
 impl EventEmitter<GenerationEvent> for Generation {}
@@ -48,22 +56,49 @@ pub struct Generation {
 impl Generation {
     pub fn new(project: WeakEntity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let prompt = cx.new(|cx| Prompt::new(window, cx));
-
         let prompt_subscription = cx.subscribe(
             &prompt,
             |this, _prompt, event: &PromptEvent, cx| match event {
                 PromptEvent::Submit { prompt, model } => {
-                    cx.emit(GenerationEvent::PromptSubmited);
                     this.handle_generate(prompt.clone(), model.clone(), cx);
                 }
             },
         );
-        let _subscriptions = vec![prompt_subscription];
+
+        let success = cx.new(|cx| GenerationSuccess::new(window, cx));
+        let success_subscription = cx.subscribe(
+            &success,
+            |_this, _success, event: &GenerationSuccessEvent, cx| match event {
+                GenerationSuccessEvent::Continue => {
+                    cx.emit(GenerationEvent::ContinueToBuild);
+                }
+            },
+        );
+
+        let fail = cx.new(|cx| GenerationFailed::new(window, cx));
+        let fail_subscription = cx.subscribe(
+            &fail,
+            |this, _fail, event: &GenerationFailEvent, cx| match event {
+                GenerationFailEvent::Regenerate => {
+                    this.prompt.update(cx, |prompt, cx| {
+                        prompt.generate(cx);
+                    });
+                }
+                GenerationFailEvent::BackToPrompt => {
+                    this.set_state(GenerationState::Prompt, cx);
+                }
+            },
+        );
+
+        let progress = cx.new(|cx| GenerationProgress::new(window, cx));
+
+        let _subscriptions = vec![prompt_subscription, success_subscription, fail_subscription];
+
         Self {
             prompt,
-            progress: cx.new(|cx| GenerationProgress::new(window, cx)),
-            fail: cx.new(|cx| GenerationFailed::new(window, cx)),
-            success: cx.new(|cx| GenerationSuccess::new(window, cx)),
+            progress,
+            fail,
+            success,
             project,
             _subscriptions,
             state: GenerationState::Prompt,
@@ -72,6 +107,7 @@ impl Generation {
 
     fn set_state(&mut self, state: GenerationState, cx: &mut Context<Self>) {
         self.state = state;
+        cx.emit(GenerationEvent::StateChanged(state));
         cx.notify();
     }
 
@@ -83,8 +119,15 @@ impl Generation {
         self.set_state(GenerationState::Failed, cx);
     }
 
+    fn set_progress_step(&mut self, step: GenerationStep, cx: &mut Context<Self>) {
+        self.progress.update(cx, |progress, cx| {
+            progress.set_step(step, cx);
+        });
+    }
+
     fn handle_generate(&mut self, prompt: String, model: ModelId, cx: &mut Context<Self>) {
         self.set_state(GenerationState::Progress, cx);
+        self.set_progress_step(GenerationStep::Preparing, cx);
 
         let settings = cx.global::<Settings>();
 
@@ -97,14 +140,17 @@ impl Generation {
         };
 
         let request = GenerationRequest::new(model.as_str(), prompt, Some(system_prompt));
-
         let generator_config = settings.config.llm.generator.clone();
-        let tokio = cx.global::<TokioRuntime>().handle().clone();
-
+        let runtime = cx.global::<TokioRuntime>().handle().clone();
         let project = self.project.clone();
 
         cx.spawn(async move |this, cx| {
-            let result = tokio
+            // Prepare the generation UI.
+            Self::wait(&runtime, 1500).await; // Arbitrary wait time
+            Self::update_progress(&this, cx, GenerationStep::Generating);
+
+            // Generate the code.
+            let result = runtime
                 .spawn(async move {
                     let generator = LlmGenerator::from_config(generator_config)?;
                     let output = Project::generate_output(&request, &generator).await?;
@@ -116,50 +162,75 @@ impl Generation {
             let (request, output) = match result {
                 Ok(Ok(result)) => result,
                 Ok(Err(error)) => {
-                    let _ = this.update(cx, |generation, cx| {
-                        generation.set_failed(error.to_string(), cx);
-                    });
+                    Self::fail(&this, cx, error.to_string());
                     return;
                 }
                 Err(error) => {
-                    let _ = this.update(cx, |generation, cx| {
-                        generation.set_failed(error.to_string(), cx);
-                    });
+                    Self::fail(&this, cx, error.to_string());
                     return;
                 }
             };
 
+            // Apply the generated code to the project.
+            Self::update_progress(&this, cx, GenerationStep::Applying);
+            Self::wait(&runtime, 3000).await;
+
             let Some(project) = project.upgrade() else {
-                let _ = this.update(cx, |generation, cx| {
-                    generation.set_state(GenerationState::Failed, cx);
-                });
+                Self::fail(&this, cx, "The project is no longer available.");
                 return;
             };
+
+            // Save the updated project.
+            Self::update_progress(&this, cx, GenerationStep::Saving);
+            Self::wait(&runtime, 1500).await;
 
             let result = project.update(cx, |project, cx| {
                 project.apply_generation(request, output);
 
                 let save_result = project.save();
-
                 cx.notify();
 
                 save_result
             });
 
             match result {
-                Ok(()) => {
-                    let _ = this.update(cx, |generation, cx| {
-                        generation.set_state(GenerationState::Succeeded, cx);
-                    });
-                }
-                Err(error) => {
-                    let _ = this.update(cx, |generation, cx| {
-                        generation.set_failed(error.to_string(), cx);
-                    });
-                }
+                Ok(()) => Self::succeed(&this, cx),
+                Err(error) => Self::fail(&this, cx, error.to_string()),
             }
         })
         .detach();
+    }
+
+    async fn wait(runtime: &tokio::runtime::Handle, millis: u64) {
+        let _ = runtime
+            .spawn(async move {
+                tokio::time::sleep(Duration::from_millis(millis)).await;
+            })
+            .await;
+    }
+
+    fn update_progress(
+        generation: &WeakEntity<Self>,
+        cx: &mut gpui_kit::AsyncApp,
+        step: GenerationStep,
+    ) {
+        let _ = generation.update(cx, |generation, cx| {
+            generation.set_progress_step(step, cx);
+        });
+    }
+
+    fn fail(generation: &WeakEntity<Self>, cx: &mut gpui_kit::AsyncApp, error: impl Into<String>) {
+        let error = error.into();
+
+        let _ = generation.update(cx, |generation, cx| {
+            generation.set_failed(error, cx);
+        });
+    }
+
+    fn succeed(generation: &WeakEntity<Self>, cx: &mut gpui_kit::AsyncApp) {
+        let _ = generation.update(cx, |generation, cx| {
+            generation.set_state(GenerationState::Succeeded, cx);
+        });
     }
 }
 
