@@ -1,7 +1,3 @@
-// --------------------------------------------------
-// Log entry
-// --------------------------------------------------
-
 use gpui_kit::{
     Context, InteractiveElement, IntoElement, ParentElement, Refineable, Render, SharedString,
     StyleRefinement, Styled, Window,
@@ -24,10 +20,6 @@ impl LogEntry {
         }
     }
 }
-
-// --------------------------------------------------
-// Build log component
-// --------------------------------------------------
 
 pub struct Log {
     entries: Vec<LogEntry>,
@@ -109,19 +101,11 @@ impl Default for Log {
     }
 }
 
-// --------------------------------------------------
-// GPUI styling support
-// --------------------------------------------------
-
 impl Styled for Log {
     fn style(&mut self) -> &mut StyleRefinement {
         &mut self.style
     }
 }
-
-// --------------------------------------------------
-// Rendering
-// --------------------------------------------------
 
 impl Render for Log {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

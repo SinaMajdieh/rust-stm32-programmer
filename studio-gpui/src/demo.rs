@@ -9,7 +9,7 @@ use gpui_kit::{
 
 use crate::editor::{
     BuildFailed, BuildProgress, BuildSuccess, DeployFail, DeployProgress, DeploySuccess,
-    Generation, GenerationFailed, GenerationProgress, GenerationSuccess,
+    Prompt, GenerationFailed, GenerationProgress, GenerationSuccess,
 };
 
 #[derive(Clone)]
@@ -229,7 +229,7 @@ impl DemoApp {
             GalleryItem::new(
                 "Default",
                 "Ready to generate firmware",
-                cx.new(|cx| Generation::new(window, cx)).into(),
+                cx.new(|cx| Prompt::new(window, cx)).into(),
             ),
             GalleryItem::new(
                 "In progress",

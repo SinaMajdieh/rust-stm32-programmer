@@ -10,11 +10,20 @@ use gpui_kit::{
     div,
 };
 
-pub struct GenerationFailed;
+pub struct GenerationFailed {
+    error: String,
+}
 
 impl GenerationFailed {
     pub fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
-        Self
+        Self {
+            error: "An unexpcted error occured during code generation.".to_string(),
+        }
+    }
+
+    pub fn set_error(&mut self, error: impl Into<String>, cx: &mut Context<Self>) {
+        self.error = error.into();
+        cx.notify();
     }
 }
 
@@ -69,7 +78,7 @@ impl Render for GenerationFailed {
                     ),
             )
             .child(
-                Alert::error("banner-error", "Generation was timedout.")
+                Alert::error("banner-error", self.error.clone())
                     .text_lg()
                     .banner()
                     .icon(Icon::empty()),
