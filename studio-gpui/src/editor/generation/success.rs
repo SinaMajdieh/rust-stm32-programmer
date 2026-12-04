@@ -11,6 +11,7 @@ use gpui_kit::{
 
 pub enum GenerationSuccessEvent {
     Continue,
+    ViewCode,
 }
 
 impl EventEmitter<GenerationSuccessEvent> for GenerationSuccess {}
@@ -78,7 +79,10 @@ impl Render for GenerationSuccess {
                             .flex_1()
                             .min_w_32()
                             .label("View Code")
-                            .rounded_md(),
+                            .rounded_md()
+                            .on_click(cx.listener(|_this, _event, _window, cx| {
+                                cx.emit(GenerationSuccessEvent::ViewCode);
+                            })),
                     )
                     .child(
                         Button::new("continue")

@@ -3,9 +3,8 @@ use gpui_kit::{
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
     component::{
-        ActiveTheme, Colorize, Icon, Sizable,
+        ActiveTheme, Icon, Sizable,
         button::{Button, ButtonVariants},
-        stepper::{Stepper, StepperItem},
     },
     div,
 };

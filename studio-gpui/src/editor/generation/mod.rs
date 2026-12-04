@@ -68,9 +68,19 @@ impl Generation {
         let success = cx.new(|cx| GenerationSuccess::new(window, cx));
         let success_subscription = cx.subscribe(
             &success,
-            |_this, _success, event: &GenerationSuccessEvent, cx| match event {
+            |this, _success, event: &GenerationSuccessEvent, cx| match event {
                 GenerationSuccessEvent::Continue => {
                     cx.emit(GenerationEvent::ContinueToBuild);
+                }
+                GenerationSuccessEvent::ViewCode => {
+                    let Some(project) = this.project.upgrade() else {
+                        eprint!("Project is no longer valid");
+                        return;
+                    };
+                    let file = project.read(cx).project_file();
+                    if let Err(error) = open::that(file) {
+                        eprint!("Failed to open generated file: {error}");
+                    }
                 }
             },
         );

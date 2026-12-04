@@ -10,11 +10,20 @@ use gpui_kit::{
     div,
 };
 
-pub struct BuildFailed;
+pub struct BuildFailed {
+    error: String,
+}
 
 impl BuildFailed {
     pub fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
-        Self
+        Self {
+            error: "An unexpcted error occured during code generation.".to_string(),
+        }
+    }
+
+    pub fn set_error(&mut self, error: impl Into<String>, cx: &mut Context<Self>) {
+        self.error = error.into();
+        cx.notify();
     }
 }
 
@@ -71,7 +80,7 @@ impl Render for BuildFailed {
             .child(
                 Alert::error(
                     "banner-error",
-                    "main.c:42:10: err: 'HAL_GPIO_TogglePin' undeclared (first use in this function)",
+                    self.error.to_owned(),
                 )
                 .text_lg()
                 .banner()

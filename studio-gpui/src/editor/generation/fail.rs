@@ -85,7 +85,7 @@ impl Render for GenerationFailed {
                     ),
             )
             .child(
-                Alert::error("banner-error", self.error.clone())
+                Alert::error("banner-error", self.error.to_owned())
                     .text_lg()
                     .banner()
                     .icon(Icon::empty()),
