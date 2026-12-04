@@ -134,7 +134,7 @@ impl Generation {
         });
     }
 
-    fn generate(&mut self, prompt: String, model: ModelId, cx: &mut Context<Self>) {
+    pub(crate) fn generate(&mut self, prompt: String, model: ModelId, cx: &mut Context<Self>) {
         self.set_state(StageState::Progress, cx);
         self.set_progress_step(GenerationStep::Preparing, cx);
 

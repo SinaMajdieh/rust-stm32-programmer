@@ -97,6 +97,10 @@ impl Prompt {
         Self { prompt, models }
     }
 
+    pub fn selected_model(&self, cx: &mut Context<Self>) -> Option<ModelId> {
+        self.models.read(cx).selected_value().map(Model::id)
+    }
+
     /// Validates the form and emits a generation request.
     pub(crate) fn generate(&mut self, cx: &mut Context<Self>) {
         let prompt = self.prompt.read(cx).text().to_string().trim().to_owned();
@@ -105,7 +109,7 @@ impl Prompt {
             return;
         }
 
-        let Some(model) = self.models.read(cx).selected_value().map(Model::id) else {
+        let Some(model) = self.selected_model(cx) else {
             return;
         };
 

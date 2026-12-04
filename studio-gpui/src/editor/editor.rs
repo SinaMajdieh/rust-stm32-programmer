@@ -117,6 +117,26 @@ fn init_build(
     let build = cx.new(|cx| Build::new(project, window, cx));
     let build_subscription =
         cx.subscribe(&build, |this, _build, event: &BuildEvent, cx| match event {
+            BuildEvent::FixWithAI(error) => {
+                this.set_state(EditorState::Generation, cx);
+                this.generation.update(cx, |generation, cx| {
+                let Some(model) = generation
+                    .prompt
+                    .update(cx, |prompt, cx| prompt.selected_model(cx))
+                else {
+                    return;
+                };
+                let Some(code) = this.project.read(cx).generated_code() else {
+                    return;
+                };
+                generation.generate(
+                    format!(
+                        "fix the following error and give the final correct code. code: {code}, error: {error}"
+                    ),
+                    model,
+                    cx,
+                );
+            })},
             BuildEvent::ContinueToDeploy => this.deploy(cx),
             BuildEvent::StateChanged(state) => {
                 if state.is_succeeded() {

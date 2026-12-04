@@ -13,6 +13,7 @@ use gpui_kit::{
 pub enum BuildFailEvent {
     Rebuild,
     EditCode,
+    FixWithAi(String),
 }
 
 pub struct BuildFailed {
@@ -113,6 +114,9 @@ impl Render for BuildFailed {
                                     .px_6()
                                     .py_4()
                                     .rounded_xl()
+                                    .on_click(cx.listener(|this, _event, _window, cx| {
+                                        cx.emit(BuildFailEvent::FixWithAi(this.error.to_owned()));
+                                    }))
                                     .child(
                                         h_flex()
                                             .w_full()

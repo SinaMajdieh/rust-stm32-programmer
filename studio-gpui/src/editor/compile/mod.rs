@@ -22,6 +22,7 @@ pub mod success;
 pub enum BuildEvent {
     ContinueToDeploy,
     StateChanged(StageState),
+    FixWithAI(String),
 }
 
 /// UI component for the project's build stage.
@@ -85,6 +86,9 @@ impl Build {
         let fail_sub = cx.subscribe(
             &fail,
             |this, _fail, event: &BuildFailEvent, cx| match event {
+                BuildFailEvent::FixWithAi(error) => {
+                    cx.emit(BuildEvent::FixWithAI(error.clone()));
+                }
                 BuildFailEvent::Rebuild => {
                     this.build(cx);
                 }
