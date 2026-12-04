@@ -109,6 +109,19 @@ impl Project {
         Ok(project)
     }
 
+    /// Reloads the project from its configuration file on disk.
+    ///
+    /// Any unsaved in-memory changes are discarded.
+    /// The current project remains unchanged if reloading fails.
+    pub fn reload_from_disk(&mut self) -> Result<(), ProjectIoError> {
+        let path = self.project_file();
+        let project = Self::open(path)?;
+
+        *self = project;
+
+        Ok(())
+    }
+
     /// Opens a project from a folder.
     pub fn open_from_dir(path: impl AsRef<Path>) -> Result<Self, ProjectIoError> {
         let path = path.as_ref();

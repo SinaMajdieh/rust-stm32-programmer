@@ -2,11 +2,16 @@ use std::time::Duration;
 
 use backend::project::Project;
 use gpui_kit::{
-    AppContext, Context, Entity, EventEmitter, IntoElement, Render, WeakEntity, Window,
+    AppContext, Context, Entity, EventEmitter, IntoElement, Render, Subscription, WeakEntity,
+    Window, div,
 };
 
 use crate::{
-    editor::{BuildFailed, BuildProgress, BuildSuccess},
+    editor::{
+        BuildFailed, BuildProgress, BuildSuccess,
+        compile::{fail::BuildFailEvent, success::BuildSuccessEvent},
+        stage::{StageState, StageView},
+    },
     tokio_runtime::TokioRuntime,
 };
 
@@ -16,13 +21,7 @@ pub mod success;
 
 pub enum BuildEvent {
     ContinueToDeploy,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BuildState {
-    Progress,
-    Failed,
-    Succeeded,
+    StateChanged(StageState),
 }
 
 /// UI component for the project's build stage.
@@ -31,55 +30,87 @@ pub enum BuildState {
 /// when compilation starts, succeeds, or fails.
 pub struct Build {
     project: WeakEntity<Project>,
-    state: BuildState,
+    state: StageState,
     progress: Entity<BuildProgress>,
     success: Entity<BuildSuccess>,
     fail: Entity<BuildFailed>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl EventEmitter<BuildEvent> for Build {}
+
+impl StageView for Build {
+    fn state(&self) -> StageState {
+        self.state
+    }
+
+    fn set_state(&mut self, state: StageState, cx: &mut Context<Self>) {
+        self.state = state;
+        cx.emit(BuildEvent::StateChanged(state));
+        cx.notify();
+    }
+
+    fn set_error(&mut self, error: String, cx: &mut Context<Self>) {
+        self.fail.update(cx, |fail, cx| {
+            fail.set_error(error, cx);
+        });
+    }
+}
 
 impl Build {
     /// Creates a build stage in its initial state.
     pub fn new(project: WeakEntity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let progress = cx.new(|cx| BuildProgress::new(window, cx));
         let success = cx.new(|cx| BuildSuccess::new(window, cx));
+        let success_sub = cx.subscribe(
+            &success,
+            |this, _success, event: &BuildSuccessEvent, cx| match event {
+                BuildSuccessEvent::Continue => {
+                    cx.emit(BuildEvent::ContinueToDeploy);
+                }
+                BuildSuccessEvent::ViewFiles => {
+                    let Some(project) = this.project.upgrade() else {
+                        eprint!("Project is no longer valid");
+                        return;
+                    };
+                    let file = &project.read(cx).root;
+                    if let Err(error) = open::that(file) {
+                        eprint!("Failed to open files: {error}");
+                    }
+                }
+            },
+        );
+
         let fail = cx.new(|cx| BuildFailed::new(window, cx));
+        let fail_sub = cx.subscribe(
+            &fail,
+            |this, _fail, event: &BuildFailEvent, cx| match event {
+                BuildFailEvent::Rebuild => {
+                    this.build(cx);
+                }
+                BuildFailEvent::EditCode => {
+                    let Some(project) = this.project.upgrade() else {
+                        eprint!("Project is no longer valid");
+                        return;
+                    };
+                    let file = project.read(cx).project_file();
+                    if let Err(error) = open::that(file) {
+                        eprint!("Failed to open generated file: {error}");
+                    }
+                }
+            },
+        );
+
+        let _subscriptions = vec![success_sub, fail_sub];
         Self {
             project,
-            state: BuildState::Progress,
+            state: StageState::Progress,
             progress,
             success,
             fail,
+            _subscriptions,
         }
     }
-
-    fn set_state(&mut self, state: BuildState, cx: &mut Context<Self>) {
-        self.state = state;
-        cx.notify();
-    }
-
-    fn set_failed(&mut self, error: impl Into<String>, cx: &mut Context<Self>) {
-        self.fail.update(cx, |fail, cx| {
-            fail.set_error(error, cx);
-        });
-
-        self.set_state(BuildState::Failed, cx);
-    }
-
-    //     fn fail(build: &WeakEntity<Self>, cx: &mut gpui_kit::AsyncApp, error: impl Into<String>) {
-    //         let error = error.into();
-    //
-    //         let _ = build.update(cx, |build, cx| {
-    //             build.set_failed(error, cx);
-    //         });
-    //     }
-    //
-    //     fn succeed(build: &WeakEntity<Self>, cx: &mut gpui_kit::AsyncApp) {
-    //         let _ = build.update(cx, |generation, cx| {
-    //             generation.set_state(BuildState::Succeeded, cx);
-    //         });
-    //     }
 
     fn report_progress(
         &mut self,
@@ -103,7 +134,7 @@ impl Build {
 
     /// Builds the generated code and reconciles stage states.
     pub(crate) fn build(&mut self, cx: &mut Context<Self>) {
-        self.set_state(BuildState::Progress, cx);
+        self.set_state(StageState::Progress, cx);
 
         let runtime = cx.global::<TokioRuntime>().handle().clone();
 
@@ -136,6 +167,18 @@ impl Build {
                     return;
                 }
             };
+
+            let reload_result = project.update(cx, |project, _cx| project.reload_from_disk());
+
+            if let Err(error) = reload_result {
+                report_failure(
+                    &this,
+                    format!("Failed to reload project: {error}"),
+                    error.to_string(),
+                    cx,
+                );
+                return;
+            }
 
             let input = match project.read_with(cx, |project, _cx| project.prepare_build()) {
                 Ok(input) => input,
@@ -209,7 +252,7 @@ impl Build {
                     .await;
 
                     let _ = this.update(cx, |this, cx| {
-                        this.set_state(BuildState::Succeeded, cx);
+                        this.set_state(StageState::Success, cx);
                     });
                 }
                 Err(error) => {
@@ -270,9 +313,10 @@ impl Render for Build {
         _cx: &mut Context<Self>,
     ) -> impl gpui_kit::prelude::IntoElement {
         match self.state {
-            BuildState::Progress => self.progress.clone().into_any_element(),
-            BuildState::Succeeded => self.success.clone().into_any_element(),
-            BuildState::Failed => self.fail.clone().into_any_element(),
+            StageState::Ready => div().into_any_element(),
+            StageState::Progress => self.progress.clone().into_any_element(),
+            StageState::Success => self.success.clone().into_any_element(),
+            StageState::Failure => self.fail.clone().into_any_element(),
         }
     }
 }

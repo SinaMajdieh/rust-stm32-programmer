@@ -1,5 +1,5 @@
 use gpui_kit::{
-    Context, IntoElement, ParentElement, Render, Styled, Window,
+    Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window,
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
     component::{
@@ -8,6 +8,13 @@ use gpui_kit::{
     },
     div,
 };
+
+pub enum BuildSuccessEvent {
+    Continue,
+    ViewFiles,
+}
+
+impl EventEmitter<BuildSuccessEvent> for BuildSuccess {}
 
 pub struct BuildSuccess;
 
@@ -72,7 +79,10 @@ impl Render for BuildSuccess {
                             .flex_1()
                             .min_w_32()
                             .label("View Files")
-                            .rounded_md(),
+                            .rounded_md()
+                            .on_click(cx.listener(|_this, _event, _window, cx| {
+                                cx.emit(BuildSuccessEvent::ViewFiles);
+                            })),
                     )
                     .child(
                         Button::new("continue")
@@ -84,7 +94,10 @@ impl Render for BuildSuccess {
                             .primary()
                             .label("Continue")
                             .child(Icon::new(IconName::MoveRight).large())
-                            .rounded_md(),
+                            .rounded_md()
+                            .on_click(cx.listener(|_this, _event, _window, cx| {
+                                cx.emit(BuildSuccessEvent::Continue);
+                            })),
                     ),
             )
         // .child(

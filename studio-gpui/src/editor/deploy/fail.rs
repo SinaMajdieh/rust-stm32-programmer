@@ -1,5 +1,5 @@
 use gpui_kit::{
-    Context, IntoElement, ParentElement, Render, Styled, Window,
+    Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window,
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
     component::{
@@ -10,11 +10,26 @@ use gpui_kit::{
     div,
 };
 
-pub struct DeployFail;
+pub enum DeployFailEvent {
+    Retry,
+}
+
+pub struct DeployFail {
+    error: String,
+}
+
+impl EventEmitter<DeployFailEvent> for DeployFail {}
 
 impl DeployFail {
     pub fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
-        Self
+        Self {
+            error: "An unexpcted error occured during code generation.".to_string(),
+        }
+    }
+
+    pub fn set_error(&mut self, error: impl Into<String>, cx: &mut Context<Self>) {
+        self.error = error.into();
+        cx.notify();
     }
 }
 
@@ -71,7 +86,7 @@ impl Render for DeployFail {
             .child(
                 Alert::error(
                     "banner-error",
-                    "Error: ST-LINK connection failed",
+                    self.error.to_owned(),
                 )
                 .text_lg()
                 .banner()
@@ -140,7 +155,10 @@ impl Render for DeployFail {
                             .primary()
                             .label("Retry Deployment")
                             .icon(Icon::new(IconName::RotateCw).large())
-                            .rounded_md(),
+                            .rounded_md()
+                            .on_click(cx.listener(|_this, _event, _window, cx| {
+                                cx.emit(DeployFailEvent::Retry);
+                            }))
                     ),
             )
     }

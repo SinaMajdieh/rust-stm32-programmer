@@ -9,14 +9,39 @@ use gpui_kit::{
 
 use crate::components::status_marker::{self, StageStatus};
 
+#[repr(u8)]
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DeployStep {
+    #[default]
+    Preparing,
+    Deploying,
+    Saving,
+}
+
+#[derive(Default, Debug, Clone, Copy)]
 pub struct DeployProgress {
     progress: f32,
+    current_step: DeployStep,
 }
 
 impl DeployProgress {
     pub fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
-        let progress = -1.;
-        Self { progress }
+        Self {
+            progress: -1.,
+            current_step: DeployStep::Preparing,
+        }
+    }
+    pub fn set_step(&mut self, step: DeployStep, cx: &mut Context<Self>) {
+        self.current_step = step;
+        cx.notify();
+    }
+
+    fn status(&self, step: DeployStep) -> StageStatus {
+        match step.cmp(&self.current_step) {
+            std::cmp::Ordering::Less => StageStatus::Succeeded,
+            std::cmp::Ordering::Equal => StageStatus::Running,
+            std::cmp::Ordering::Greater => StageStatus::Waiting,
+        }
     }
 }
 
@@ -84,23 +109,18 @@ impl Render for DeployProgress {
                     .border_1()
                     .rounded_md()
                     .child(status_marker::stage_marker(
-                        "Connect to programmer",
-                        StageStatus::Succeeded,
+                        "Preparing Deployment",
+                        self.status(DeployStep::Preparing),
                         cx,
                     ))
                     .child(status_marker::stage_marker(
-                        "Erase Flash",
-                        StageStatus::Succeeded,
+                        "Programming firmware via ST-LINK",
+                        self.status(DeployStep::Deploying),
                         cx,
                     ))
                     .child(status_marker::stage_marker(
-                        "Program Firmware",
-                        StageStatus::Running,
-                        cx,
-                    ))
-                    .child(status_marker::stage_marker(
-                        "Verify",
-                        StageStatus::Waiting,
+                        "Saving project",
+                        self.status(DeployStep::Saving),
                         cx,
                     )),
             )

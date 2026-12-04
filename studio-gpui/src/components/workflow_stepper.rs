@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use gpui_kit::{
     Context, ElementId, IntoElement, ParentElement, Render, SharedString, StyleRefinement, Styled,
     Window,

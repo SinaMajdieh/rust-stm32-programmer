@@ -1,5 +1,5 @@
 use gpui_kit::{
-    Context, IntoElement, ParentElement, Render, Styled, Window,
+    Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window,
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
     component::{
@@ -10,9 +10,16 @@ use gpui_kit::{
     div,
 };
 
+pub enum BuildFailEvent {
+    Rebuild,
+    EditCode,
+}
+
 pub struct BuildFailed {
     error: String,
 }
+
+impl EventEmitter<BuildFailEvent> for BuildFailed {}
 
 impl BuildFailed {
     pub fn new(_window: &mut Window, _cx: &mut Context<Self>) -> Self {
@@ -147,6 +154,9 @@ impl Render for BuildFailed {
                                     .border_2()
                                     .border_color(theme.colors.border)
                                     .bg(theme.colors.secondary)
+                                    .on_click(cx.listener(|_this, _event, _window, cx| {
+                                        cx.emit(BuildFailEvent::Rebuild);
+                                    }))
                                     .child(
                                         h_flex()
                                             .w_full()
@@ -188,6 +198,9 @@ impl Render for BuildFailed {
                                     .border_2()
                                     .border_color(theme.colors.border)
                                     .bg(theme.colors.secondary)
+                                    .on_click(cx.listener(|_this, _event, _window, cx| {
+                                        cx.emit(BuildFailEvent::EditCode);
+                                    }))
                                     .child(
                                         h_flex()
                                             .w_full()
