@@ -6,7 +6,10 @@
 //! client and runtime generation settings.
 
 use crate::providers::duration_seconds;
-use std::time::{Duration, Instant};
+use std::{
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 
 use async_openai::{
     Client,
@@ -118,7 +121,9 @@ impl Default for OpenAiGenerationOptions {
 /// The provider owns an initialized API client and the generation settings
 /// derived from [`OpenAiConfig`].
 pub struct OpenAiProvider {
-    client: Client<OpenAIConfig>,
+    client: OnceLock<Client<OpenAIConfig>>,
+    url: String,
+    api_key_env: Option<String>,
     options: OpenAiGenerationOptions,
     request_timeout: Duration,
 }
@@ -126,30 +131,38 @@ pub struct OpenAiProvider {
 impl OpenAiProvider {
     /// Creates an OpenAI-compatible provider from its configuration.
     ///
-    /// The API key is read from the environment variable configured by
-    /// [`OpenAiClientConfig::api_key_env`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`GenerationError::OpenAI`] if the API key configuration is
-    /// missing or the configured environment variable cannot be read.
-    pub fn new(config: OpenAiConfig) -> Result<Self, GenerationError> {
-        let api_key_env = config.client.api_key_env.as_deref().ok_or_else(|| {
+    /// Client initialization is deferred until the first generation request.
+    pub fn new(config: &OpenAiConfig) -> Self {
+        Self {
+            client: OnceLock::new(),
+            url: config.client.url.clone(),
+            api_key_env: config.client.api_key_env.clone(),
+            options: config.generation.clone(),
+            request_timeout: config.client.request_timeout,
+        }
+    }
+
+    /// Returns the initialized OpenAI client, creating it if necessary.
+    fn client(&self) -> Result<&Client<OpenAIConfig>, GenerationError> {
+        if let Some(client) = self.client.get() {
+            return Ok(client);
+        }
+
+        let api_key_env = self.api_key_env.as_deref().ok_or_else(|| {
             OpenAIClientError::ApiKey("No API key environment variable configured".to_owned())
         })?;
 
         let api_key = std::env::var(api_key_env)
             .map_err(|_| OpenAIClientError::ApiKey(api_key_env.to_owned()))?;
 
-        let client_config = OpenAIConfig::new()
+        let config = OpenAIConfig::new()
             .with_api_key(api_key)
-            .with_api_base(config.client.url);
+            .with_api_base(&self.url);
 
-        Ok(Self {
-            client: Client::with_config(client_config),
-            options: config.generation,
-            request_timeout: config.client.request_timeout,
-        })
+        let client = Client::with_config(config);
+        let _ = self.client.set(client);
+
+        Ok(self.client.get().expect("client was just initialized"))
     }
 
     /// Builds the chat messages for a generation request.
@@ -218,7 +231,7 @@ impl GenerationProvider for OpenAiProvider {
         let start = Instant::now();
 
         let response =
-            tokio::time::timeout(self.request_timeout, self.client.chat().create(request))
+            tokio::time::timeout(self.request_timeout, self.client()?.chat().create(request))
                 .await
                 .map_err(|_| OpenAIClientError::Timeout(self.request_timeout))?
                 .map_err(OpenAIClientError::Client)?;

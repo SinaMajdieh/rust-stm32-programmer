@@ -30,27 +30,22 @@ impl LlmGenerator {
     /// # Errors
     ///
     /// Returns a [`GenerationError`] if either provider cannot be initialized.
-    pub fn from_config(config: GeneratorConfig) -> Result<Self, GenerationError> {
-        let ollama = OllamaProvider::new(config.ollama)?;
-        let openai = OpenAiProvider::new(config.openai)?;
+    pub fn from_config(config: &GeneratorConfig) -> Self {
+        let ollama = OllamaProvider::new(&config.ollama);
+        let openai = OpenAiProvider::new(&config.openai);
 
-        Ok(Self {
+        Self {
             ollama,
             openai,
-            available_models: index_models(config.available_models),
-        })
+            available_models: index_models(&config.available_models),
+        }
     }
 
-    /// Creates a generator from already-initialized providers and models.
+    /// Creates a generator from provider instances and available models.
     ///
-    /// This constructor is useful when provider initialization needs to be
-    /// controlled by the caller or when providers are constructed
-    /// independently of [`GeneratorConfig`].
-    pub fn new(
-        ollama: OllamaProvider,
-        openai: OpenAiProvider,
-        available_models: Vec<Model>,
-    ) -> Self {
+    /// This constructor allows providers to be configured independently
+    /// of [`GeneratorConfig`].
+    pub fn new(ollama: OllamaProvider, openai: OpenAiProvider, available_models: &[Model]) -> Self {
         Self {
             ollama,
             openai,
@@ -90,7 +85,7 @@ impl LlmGenerator {
             system_prompt: request.system_prompt,
         };
 
-        match model.provider {
+        match &model.provider {
             Provider::Ollama => self.ollama.generate(provider_request).await,
             Provider::OpenAi => self.openai.generate(provider_request).await,
         }
@@ -119,9 +114,10 @@ impl LlmGenerator {
 }
 
 /// Indexes models by their fully qualified identifiers.
-fn index_models(models: Vec<Model>) -> HashMap<ModelId, Model> {
+fn index_models(models: &[Model]) -> HashMap<ModelId, Model> {
     models
-        .into_iter()
+        .iter()
+        .cloned()
         .map(|model| (model.id(), model))
         .collect()
 }

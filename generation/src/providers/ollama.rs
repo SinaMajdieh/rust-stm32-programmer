@@ -8,7 +8,10 @@
 use crate::providers::duration_seconds;
 use ollama_client::{GenerateOptions, GenerateRequest as OllamaRequest, OllamaClient};
 use serde::{Deserialize, Serialize};
-use std::time::{Duration, Instant};
+use std::{
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 
 use crate::{
     code::clean_generated_code,
@@ -94,7 +97,8 @@ pub struct OllamaGenerationOptions {
 /// The provider owns an initialized Ollama client and the generation settings
 /// derived from [`OllamaConfig`].
 pub struct OllamaProvider {
-    client: OllamaClient,
+    client: OnceLock<OllamaClient>,
+    url: String,
     options: GenerateOptions,
     keep_alive: Option<String>,
     request_timeout: Duration,
@@ -107,16 +111,28 @@ impl OllamaProvider {
     ///
     /// Returns a [`GenerationError`] if the configured Ollama server URL
     /// cannot be used to initialize the client.
-    pub fn new(config: OllamaConfig) -> Result<Self, GenerationError> {
-        let client = OllamaClient::new(&config.client.url)?;
+    pub fn new(config: &OllamaConfig) -> Self {
+        let client = OnceLock::new();
         let options = build_options(&config.generation);
 
-        Ok(Self {
+        Self {
             client,
+            url: config.client.url.clone(),
             options,
-            keep_alive: config.client.keep_alive,
+            keep_alive: config.client.keep_alive.clone(),
             request_timeout: config.client.request_timeout,
-        })
+        }
+    }
+
+    fn client(&self) -> Result<&OllamaClient, GenerationError> {
+        if let Some(client) = self.client.get() {
+            return Ok(client);
+        }
+
+        let client = OllamaClient::new(&self.url)?;
+        let _ = self.client.set(client);
+
+        Ok(self.client.get().expect("client was just initialized"))
     }
 }
 
@@ -141,7 +157,7 @@ impl GenerationProvider for OllamaProvider {
         let start = Instant::now();
 
         let response = self
-            .client
+            .client()?
             .generate(&ollama_request, self.request_timeout)
             .await?;
 
