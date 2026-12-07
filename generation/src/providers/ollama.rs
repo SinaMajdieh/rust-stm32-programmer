@@ -111,15 +111,15 @@ impl OllamaProvider {
     ///
     /// Returns a [`GenerationError`] if the configured Ollama server URL
     /// cannot be used to initialize the client.
-    pub fn new(config: &OllamaConfig) -> Self {
+    pub fn new(config: OllamaConfig) -> Self {
         let client = OnceLock::new();
         let options = build_options(&config.generation);
 
         Self {
             client,
-            url: config.client.url.clone(),
+            url: config.client.url,
             options,
-            keep_alive: config.client.keep_alive.clone(),
+            keep_alive: config.client.keep_alive,
             request_timeout: config.client.request_timeout,
         }
     }

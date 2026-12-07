@@ -26,18 +26,14 @@ impl LlmGenerator {
     ///
     /// Provider instances are initialized from the corresponding provider
     /// configuration, while the configured models are indexed for lookup.
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`GenerationError`] if either provider cannot be initialized.
-    pub fn from_config(config: &GeneratorConfig) -> Self {
-        let ollama = OllamaProvider::new(&config.ollama);
-        let openai = OpenAiProvider::new(&config.openai);
+    pub fn from_config(config: GeneratorConfig) -> Self {
+        let ollama = OllamaProvider::new(config.ollama);
+        let openai = OpenAiProvider::new(config.openai);
 
         Self {
             ollama,
             openai,
-            available_models: index_models(&config.available_models),
+            available_models: index_models(config.available_models),
         }
     }
 
@@ -45,7 +41,11 @@ impl LlmGenerator {
     ///
     /// This constructor allows providers to be configured independently
     /// of [`GeneratorConfig`].
-    pub fn new(ollama: OllamaProvider, openai: OpenAiProvider, available_models: &[Model]) -> Self {
+    pub fn new(
+        ollama: OllamaProvider,
+        openai: OpenAiProvider,
+        available_models: Vec<Model>,
+    ) -> Self {
         Self {
             ollama,
             openai,
@@ -114,7 +114,7 @@ impl LlmGenerator {
 }
 
 /// Indexes models by their fully qualified identifiers.
-fn index_models(models: &[Model]) -> HashMap<ModelId, Model> {
+fn index_models(models: Vec<Model>) -> HashMap<ModelId, Model> {
     models
         .iter()
         .cloned()

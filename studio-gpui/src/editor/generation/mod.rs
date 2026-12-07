@@ -161,7 +161,7 @@ impl Generation {
             // Generate the code.
             let result = runtime
                 .spawn(async move {
-                    let generator = LlmGenerator::from_config(&generator_config);
+                    let generator = LlmGenerator::from_config(generator_config);
                     let output = Project::generate_output(&request, &generator).await?;
 
                     Ok::<_, GenerationError>((request, output))

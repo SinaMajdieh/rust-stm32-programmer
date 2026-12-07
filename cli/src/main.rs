@@ -99,7 +99,7 @@ async fn generate(
     let prompt = prompt_parts.join(" ");
     let system_prompt = llm.system_prompt()?;
 
-    let generator = LlmGenerator::from_config(llm.generator)?;
+    let generator = LlmGenerator::from_config(llm.generator);
     let request = GenerationRequest::new(model, prompt, Some(system_prompt));
 
     let mut project = Project::new().with_root(project).with_name(project);

@@ -132,12 +132,12 @@ impl OpenAiProvider {
     /// Creates an OpenAI-compatible provider from its configuration.
     ///
     /// Client initialization is deferred until the first generation request.
-    pub fn new(config: &OpenAiConfig) -> Self {
+    pub fn new(config: OpenAiConfig) -> Self {
         Self {
             client: OnceLock::new(),
-            url: config.client.url.clone(),
-            api_key_env: config.client.api_key_env.clone(),
-            options: config.generation.clone(),
+            url: config.client.url,
+            api_key_env: config.client.api_key_env,
+            options: config.generation,
             request_timeout: config.client.request_timeout,
         }
     }
