@@ -3,25 +3,31 @@ use gpui_kit::{
     App, Context, Entity, EventEmitter, IntoElement, ParentElement, Render, StyleRefinement,
     Styled, Subscription, WeakEntity, Window,
     assets::IconName,
-    base::{StyledExt, h_flex, v_flex},
-    component::ActiveTheme,
+    base::{Disableable, StyledExt, h_flex, v_flex},
+    component::{ActiveTheme, Colorize, Icon},
     div,
 };
 
-use crate::editor::quickactions::quickaction_button::QuickActionButton;
+use crate::components::action_button::ActionButton;
 
+/// Events emitted when a quick-action button is activated.
 pub enum QuickActionMenuEvent {
+    /// Requests navigation to the prompt stage.
     Prompt,
+    /// Requests navigation to the build stage.
     Build,
+    /// Requests navigation to the deployment stage.
     Deploy,
 }
 
+/// Tracks the enabled and loading states of a quick-action button.
 #[derive(Default)]
 struct ButtonState {
     enabled: bool,
     loading: bool,
 }
 
+/// Stores the states of all quick-action buttons.
 #[derive(Default)]
 struct ButtonStates {
     generation: ButtonState,
@@ -30,15 +36,22 @@ struct ButtonStates {
 }
 
 impl ButtonStates {
+    /// Returns whether any quick-action operation is currently running.
     fn is_busy(&self) -> bool {
         self.generation.loading || self.build.loading || self.deploy.loading
     }
 
+    /// Determines whether a button should be disabled.
+    ///
+    /// A button is disabled if it is unavailable or another operation is
+    /// running. The button currently performing an operation remains enabled
+    /// so its loading state can be displayed.
     fn is_disabled(&self, button: &ButtonState) -> bool {
         !button.enabled || (self.is_busy() && !button.loading)
     }
 }
 
+/// Displays project actions and reflects their availability and loading states.
 pub struct QuickActionMenu {
     button_states: ButtonStates,
     _project_subscription: Option<Subscription>,
@@ -46,6 +59,7 @@ pub struct QuickActionMenu {
 }
 
 impl QuickActionMenu {
+    /// Creates the quick-action menu and observes changes to the project.
     pub fn new(project: WeakEntity<Project>, cx: &mut Context<Self>) -> Self {
         let mut menu = Self {
             button_states: ButtonStates::default(),
@@ -62,6 +76,7 @@ impl QuickActionMenu {
         menu
     }
 
+    /// Synchronizes button availability with the current project state.
     fn sync_button_states(&mut self, project: &Entity<Project>, cx: &App) {
         let project = project.read(cx);
 
@@ -70,21 +85,27 @@ impl QuickActionMenu {
         self.button_states.deploy.enabled = project.has_valid_build();
     }
 
+    /// Updates the generation button's loading state.
     pub fn set_generation_loading(&mut self, loading: bool, cx: &mut Context<Self>) {
         self.button_states.generation.loading = loading;
         cx.notify();
     }
 
+    /// Updates the build button's loading state.
     pub fn set_build_loading(&mut self, loading: bool, cx: &mut Context<Self>) {
         self.button_states.build.loading = loading;
         cx.notify();
     }
 
+    /// Updates the deployment button's loading state.
     pub fn set_deploy_loading(&mut self, loading: bool, cx: &mut Context<Self>) {
         self.button_states.deploy.loading = loading;
         cx.notify();
     }
 
+    /// Observes project changes and refreshes the button availability accordingly.
+    ///
+    /// Returns `None` if the project entity is no longer available.
     fn observe_project(
         project: WeakEntity<Project>,
         cx: &mut Context<Self>,
@@ -107,6 +128,7 @@ impl Styled for QuickActionMenu {
 impl EventEmitter<QuickActionMenuEvent> for QuickActionMenu {}
 
 impl Render for QuickActionMenu {
+    /// Renders the quick-action buttons with their current availability and loading states.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let states = &self.button_states;
@@ -127,7 +149,17 @@ impl Render for QuickActionMenu {
                     .w_full()
                     .gap_2()
                     .child(
-                        QuickActionButton::new("prompt", "Prompt", IconName::Sparkle)
+                        ActionButton::new("prompt")
+                            .title("Prompt")
+                            .icon(Icon::new(IconName::Sparkle).size_4())
+                            .gap_4()
+                            .min_h_10()
+                            .px_4()
+                            .py_2()
+                            .rounded_lg()
+                            .border_1()
+                            .border_color(theme.colors.border)
+                            .bg(theme.colors.secondary.darken(0.3))
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.emit(QuickActionMenuEvent::Prompt);
                             }))
@@ -135,7 +167,17 @@ impl Render for QuickActionMenu {
                             .loading(states.generation.loading),
                     )
                     .child(
-                        QuickActionButton::new("build", "Build", IconName::Hammer)
+                        ActionButton::new("build")
+                            .title("Build")
+                            .icon(Icon::new(IconName::Hammer).size_4())
+                            .gap_4()
+                            .min_h_10()
+                            .px_4()
+                            .py_2()
+                            .rounded_lg()
+                            .border_1()
+                            .border_color(theme.colors.border)
+                            .bg(theme.colors.secondary.darken(0.3))
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.emit(QuickActionMenuEvent::Build);
                             }))
@@ -143,7 +185,17 @@ impl Render for QuickActionMenu {
                             .loading(states.build.loading),
                     )
                     .child(
-                        QuickActionButton::new("deploy", "Deploy", IconName::Upload)
+                        ActionButton::new("deploy")
+                            .title("Deploy")
+                            .icon(Icon::new(IconName::Upload).size_4())
+                            .gap_4()
+                            .min_h_10()
+                            .px_4()
+                            .py_2()
+                            .rounded_lg()
+                            .border_1()
+                            .border_color(theme.colors.border)
+                            .bg(theme.colors.secondary.darken(0.3))
                             .on_click(cx.listener(|_, _, _, cx| {
                                 cx.emit(QuickActionMenuEvent::Deploy);
                             }))

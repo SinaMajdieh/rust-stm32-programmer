@@ -15,10 +15,14 @@ use crate::editor::{
     stage::{StageState, StageView},
 };
 
+/// Identifies the currently displayed editor stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditorState {
+    /// The code-generation stage.
     Generation,
+    /// The project build stage.
     Build,
+    /// The firmware deployment stage.
     Deploy,
 }
 
@@ -35,7 +39,7 @@ pub struct Editor {
 }
 
 impl Editor {
-    /// Creates the editor and subscribes to stage events.
+    /// Creates the editor, initializes its stages, and subscribes to their events.
     pub fn new(project: Project, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let project = cx.new(|_| project);
         let (quickactions, quickactions_sub) = init_quickactions(project.downgrade(), cx);
@@ -53,11 +57,13 @@ impl Editor {
         }
     }
 
+    /// Switches the editor to the specified stage and refreshes its view.
     fn set_state(&mut self, state: EditorState, cx: &mut Context<Self>) {
         self.state = state;
         cx.notify();
     }
 
+    /// Switches to the build stage and starts building the project.
     fn build(&mut self, cx: &mut Context<Self>) {
         self.set_state(EditorState::Build, cx);
         self.build.update(cx, |build, cx| {
@@ -65,6 +71,7 @@ impl Editor {
         });
     }
 
+    /// Switches to the deployment stage and starts deploying the project.
     fn deploy(&mut self, cx: &mut Context<Self>) {
         self.set_state(EditorState::Deploy, cx);
         self.deploy.update(cx, |deploy, cx| {
@@ -75,6 +82,7 @@ impl Editor {
 
 // Methods for initializing views
 
+/// Creates the quick-action menu and subscribes to its events.
 fn init_quickactions(
     project: WeakEntity<Project>,
     cx: &mut Context<Editor>,
@@ -97,6 +105,7 @@ fn init_quickactions(
     (quickactions, quickactions_sub)
 }
 
+/// Creates the generation stage and subscribes to its events.
 fn init_genertation(
     project: WeakEntity<Project>,
     window: &mut Window,
@@ -117,6 +126,7 @@ fn init_genertation(
     (generation, generation_subscription)
 }
 
+/// Creates the build stage and subscribes to its events.
 fn init_build(
     project: WeakEntity<Project>,
     window: &mut Window,
@@ -128,26 +138,27 @@ fn init_build(
             BuildEvent::FixWithAI(error) => {
                 this.set_state(EditorState::Generation, cx);
                 this.generation.update(cx, |generation, cx| {
-                let Some(model) = generation
-                    .prompt
-                    .update(cx, |prompt, cx| prompt.selected_model(cx))
-                else {
-                    return;
-                };
-                let Some(code) = this.project.read(cx).generated_code() else {
-                    return;
-                };
-                generation.generate(
-                    format!(
-                        "fix the following error and give the final correct code. code: {code}, error: {error}"
-                    ),
-                    model,
-                    cx,
-                );
-            })},
+                    let Some(model) = generation
+                        .prompt
+                        .update(cx, |prompt, cx| prompt.selected_model(cx))
+                    else {
+                        return;
+                    };
+                    let Some(code) = this.project.read(cx).generated_code() else {
+                        return;
+                    };
+                    generation.generate(
+                        format!(
+                            "fix the following error and give the final correct code. code: {code}, error: {error}"
+                        ),
+                        model,
+                        cx,
+                    );
+                });
+            }
             BuildEvent::ContinueToDeploy => this.deploy(cx),
             BuildEvent::StateChanged(state) => {
-                this.quickactions.update(cx, |quickactions, cx|{
+                this.quickactions.update(cx, |quickactions, cx| {
                     quickactions.set_build_loading(state.is_busy(), cx);
                 })
             }
@@ -155,6 +166,7 @@ fn init_build(
     (build, build_subscription)
 }
 
+/// Creates the deployment stage and subscribes to its events.
 fn init_deploy(
     project: WeakEntity<Project>,
     window: &mut Window,
@@ -176,6 +188,7 @@ fn init_deploy(
 }
 
 impl Render for Editor {
+    /// Renders the quick-action sidebar and the currently selected editor stage.
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         div()

@@ -2,13 +2,11 @@ use gpui_kit::{
     Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window,
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
-    component::{
-        ActiveTheme, Icon, Sizable,
-        alert::Alert,
-        button::{Button, ButtonVariants},
-    },
+    component::{ActiveTheme, Icon, button::ButtonVariants},
     div,
 };
+
+use crate::components::{action_button::ActionButton, error_banner::error_banner};
 
 pub enum DeployFailEvent {
     Retry,
@@ -47,7 +45,7 @@ impl Render for DeployFail {
             .justify_start()
             .px_8()
             .py_12()
-            .gap_8()
+            .gap_4()
             // Header
             .child(
                 h_flex()
@@ -81,14 +79,12 @@ impl Render for DeployFail {
             )
             // Error message
             .child(
-                Alert::error(
+                error_banner(
                     "banner-error",
-                    self.error.to_owned(),
-                )
-                .text_lg()
-                .banner()
-                .icon(Icon::empty()),
-            ).child(
+                    self.error.clone(),
+                ),
+            )
+            .child(
                 v_flex()
                     .items_stretch()
                     .justify_start()
@@ -133,30 +129,25 @@ impl Render for DeployFail {
                     .gap_4()
                     .min_h_16()
                     .child(
-                        Button::new("back-to-project")
-                            .large()
-                            .text_lg()
-                            .h_full()
-                            .flex_1()
-                            .min_w_32()
-                            .label("Back to Project")
-                            .rounded_md(),
-                    )
-                    .child(
-                        Button::new("retry")
-                            .large()
-                            .text_lg()
-                            .h_full()
-                            .flex_1()
-                            .min_w_32()
+                        ActionButton::new("retry")
                             .primary()
-                            .label("Retry Deployment")
-                            .icon(Icon::new(IconName::RotateCw).large())
-                            .rounded_md()
+                            .icon(Icon::new(IconName::RotateCw).size_8())
+                            .title("Retry Deploying")
+                            .description(
+                                "Try deploying again with the current files",
+                            )
+                            .description_color(theme.colors.muted)
+                            .gap_2()
+                            .w_full()
+                            .min_h_16()
+                            .px_4()
+                            .py_1()
+                            .rounded_xl()
                             .on_click(cx.listener(|_this, _event, _window, cx| {
                                 cx.emit(DeployFailEvent::Retry);
-                            }))
-                    ),
+                            })),
+                    )
+
             )
     }
 }

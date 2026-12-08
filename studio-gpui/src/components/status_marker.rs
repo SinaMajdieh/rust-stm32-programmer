@@ -8,15 +8,34 @@ use gpui_kit::{
     },
 };
 
+/// Represents the execution status of a workflow stage.
 #[allow(dead_code)]
 #[derive(Clone, Copy)]
 pub enum StageStatus {
+    /// The stage has not started yet.
     Waiting,
+    /// The stage is currently being executed.
     Running,
+    /// The stage completed successfully.
     Succeeded,
+    /// The stage encountered an error.
     Failed,
 }
 
+/// Creates a status marker for a workflow stage.
+///
+/// Displays an icon and label whose appearance depends on the stage status.
+/// Uses the application's active theme for status-specific colors.
+///
+/// # Arguments
+///
+/// * `label` - Text displayed alongside the status icon.
+/// * `status` - Current execution status of the stage.
+/// * `cx` - Application context used to access the active theme.
+///
+/// # Returns
+///
+/// An element representing the stage's status marker.
 pub fn stage_marker(label: &'static str, status: StageStatus, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
 

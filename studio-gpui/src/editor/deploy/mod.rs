@@ -14,19 +14,24 @@ use crate::{
     },
     tokio_runtime::TokioRuntime,
 };
+
 pub mod fail;
 pub mod progress;
 pub mod success;
 
-/// Events emitted by the deploy stage.
+/// Events emitted by the deployment stage.
 pub enum DeployEvent {
+    /// Indicates that the deployment stage has transitioned to a new state.
     StateChanged(StageState),
 }
 
-/// UI component for the project's deployment stage.
+/// UI controller for the project's deployment stage.
 ///
-/// The parent controller owns the deployment operation and updates the state
-/// when deployment starts, succeeds, or fails.
+/// Coordinates the deployment lifecycle, including project preparation,
+/// firmware deployment, and saving the resulting project state.
+///
+/// The deployment operation runs asynchronously, with potentially
+/// time-consuming execution delegated to GPUI's background executor.
 pub struct Deploy {
     project: WeakEntity<Project>,
     state: StageState,
@@ -57,11 +62,22 @@ impl StageView for Deploy {
 }
 
 impl Deploy {
-    /// Creates a deploy stage in its initial state.
+    /// Creates a deployment stage associated with the given project.
+    ///
+    /// Initializes the progress, success, and failure views and subscribes
+    /// to failure-view events. The initial stage state is
+    /// [`StageState::Stale`].
+    ///
+    /// # Arguments
+    ///
+    /// * `project` - Weak reference to the project being deployed.
+    /// * `window` - Window used to initialize the child views.
+    /// * `cx` - Entity context used to create and subscribe to child entities.
     pub fn new(project: WeakEntity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let progress = cx.new(|cx| DeployProgress::new(window, cx));
         let success = cx.new(|cx| DeploySuccess::new(window, cx));
         let fail = cx.new(|cx| DeployFail::new(window, cx));
+
         let fail_sub = cx.subscribe(
             &fail,
             |this, _fail, event: &DeployFailEvent, cx| match event {
@@ -83,12 +99,37 @@ impl Deploy {
         }
     }
 
+    /// Updates the deployment progress view to display the specified step.
+    ///
+    /// # Arguments
+    ///
+    /// * `step` - Deployment operation currently being performed.
+    /// * `cx` - Entity context used to update the progress view.
     fn set_progress_step(&mut self, step: DeployStep, cx: &mut Context<Self>) {
         self.progress.update(cx, |progress, cx| {
             progress.set_step(step, cx);
         });
     }
 
+    /// Starts the deployment process asynchronously.
+    ///
+    /// The deployment process:
+    ///
+    /// 1. Prepares the project for deployment.
+    /// 2. Reloads the project from disk.
+    /// 3. Prepares the programming operation.
+    /// 4. Executes the deployment in the background.
+    /// 5. Applies the deployment output and saves the project.
+    /// 6. Transitions to the success or failure state.
+    ///
+    /// Progress updates are reported throughout the process. The operation
+    /// runs independently of the current UI interaction and is detached from
+    /// the calling context.
+    ///
+    /// # Arguments
+    ///
+    /// * `cx` - Entity context used to access application services and spawn
+    ///   the asynchronous deployment task.
     pub(crate) fn deploy(&mut self, cx: &mut Context<Self>) {
         self.set_state(StageState::Progress, cx);
         let runtime = cx.global::<TokioRuntime>().handle().clone();
@@ -123,6 +164,7 @@ impl Deploy {
             update_progress_step(&this, DeployStep::Deploying, cx);
             wait(&runtime, Duration::from_millis(1900)).await;
 
+            // Programming the target may block, so execute it outside the UI executor.
             let result = cx
                 .background_executor()
                 .spawn(async move { input.execute() })
@@ -167,6 +209,16 @@ impl Deploy {
     }
 }
 
+/// Updates the deployment progress view to display the specified step.
+///
+/// Uses the weak entity reference to avoid keeping the deployment stage alive
+/// solely for a progress update.
+///
+/// # Arguments
+///
+/// * `deploy` - Weak reference to the deployment stage.
+/// * `step` - Deployment operation currently being performed.
+/// * `cx` - Asynchronous application context used to update the deployment entity.
 fn update_progress_step(
     deploy: &WeakEntity<Deploy>,
     step: DeployStep,
@@ -177,6 +229,14 @@ fn update_progress_step(
     });
 }
 
+/// Waits for the specified duration using the application's Tokio runtime.
+///
+/// Running the timer on the provided runtime avoids blocking the GPUI executor.
+///
+/// # Arguments
+///
+/// * `runtime` - Tokio runtime handle used to execute the timer.
+/// * `duration` - Amount of time to wait.
 async fn wait(runtime: &tokio::runtime::Handle, duration: Duration) {
     let _ = runtime
         .spawn(async move {
@@ -185,6 +245,15 @@ async fn wait(runtime: &tokio::runtime::Handle, duration: Duration) {
         .await;
 }
 
+/// Reports a deployment failure and transitions the stage to its failure state.
+///
+/// Forwards the error to the failure view and updates the deployment stage.
+///
+/// # Arguments
+///
+/// * `deploy` - Weak reference to the deployment stage.
+/// * `error` - Error message displayed in the failure view.
+/// * `cx` - Asynchronous application context used to update the deployment entity.
 fn report_failure(deploy: &WeakEntity<Deploy>, error: String, cx: &mut gpui_kit::AsyncApp) {
     let _ = deploy.update(cx, |deploy, cx| {
         deploy.set_failed(error, cx);

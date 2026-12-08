@@ -2,13 +2,11 @@ use gpui_kit::{
     Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window,
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
-    component::{
-        ActiveTheme, Icon,
-        alert::Alert,
-        button::{Button, ButtonVariants},
-    },
+    component::{ActiveTheme, Icon, button::ButtonVariants},
     div,
 };
+
+use crate::components::{action_button::ActionButton, error_banner::error_banner};
 
 pub enum BuildFailEvent {
     Rebuild,
@@ -36,11 +34,7 @@ impl BuildFailed {
 }
 
 impl Render for BuildFailed {
-    fn render(
-        &mut self,
-        _window: &mut gpui_kit::Window,
-        cx: &mut gpui_kit::prelude::Context<Self>,
-    ) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
 
         div()
@@ -49,7 +43,7 @@ impl Render for BuildFailed {
             .justify_start()
             .px_8()
             .py_12()
-            .gap_8()
+            .gap_4()
             // Header
             .child(
                 h_flex()
@@ -82,15 +76,7 @@ impl Render for BuildFailed {
                     ),
             )
             // Error message
-            .child(
-                Alert::error(
-                    "banner-error",
-                    self.error.to_owned(),
-                )
-                .text_lg()
-                .banner()
-                .icon(Icon::empty()),
-            )
+            .child(error_banner("banner-error", self.error.clone()))
             // Recovery options
             .child(
                 v_flex()
@@ -104,133 +90,63 @@ impl Render for BuildFailed {
                             .gap_3()
                             // Fix with AI
                             .child(
-                                Button::new("fix-with-ai")
+                                ActionButton::new("fix-with-ai")
                                     .primary()
+                                    .icon(Icon::new(IconName::Sparkles).size_8())
+                                    .title("Fix with AI")
+                                    .description(
+                                        "Send the error and context to the model to fix the issue",
+                                    )
+                                    .description_color(theme.colors.muted)
+                                    .gap_2()
                                     .w_full()
-                                    .min_h_24()
-                                    .px_6()
-                                    .py_4()
+                                    .min_h_16()
+                                    .px_4()
+                                    .py_1()
                                     .rounded_xl()
                                     .on_click(cx.listener(|this, _event, _window, cx| {
                                         cx.emit(BuildFailEvent::FixWithAi(this.error.to_owned()));
-                                    }))
-                                    .child(
-                                        h_flex()
-                                            .w_full()
-                                            .items_center()
-                                            .justify_start()
-                                            .gap_4()
-                                            .child(Icon::new(IconName::Sparkles).size_8())
-                                            .child(
-                                                v_flex()
-                                                    .w_full()
-                                                    .items_start()
-                                                    .justify_center()
-                                                    .gap_1()
-                                                    .child(
-                                                        div()
-                                                            .text_2xl()
-                                                            .font_bold()
-                                                            .child("Fix with AI"),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_lg()
-                                                            .text_color(theme.colors.muted)
-                                                            .child(
-                                                                "Send the error and context to the model to fix the issue",
-                                                            ),
-                                                    ),
-                                            ),
-                                    ),
+                                    })),
                             )
                             // Rebuild
                             .child(
-                                Button::new("rebuild")
+                                ActionButton::new("rebuild")
+                                    .icon(Icon::new(IconName::Hammer).size_8())
+                                    .title("Rebuild")
+                                    .description("Try compiling again with the current files")
+                                    .description_color(theme.colors.muted_foreground)
+                                    .gap_2()
                                     .w_full()
-                                    .min_h_24()
-                                    .px_6()
-                                    .py_4()
+                                    .min_h_16()
+                                    .px_4()
+                                    .py_1()
                                     .rounded_xl()
                                     .border_2()
                                     .border_color(theme.colors.border)
                                     .bg(theme.colors.secondary)
                                     .on_click(cx.listener(|_this, _event, _window, cx| {
                                         cx.emit(BuildFailEvent::Rebuild);
-                                    }))
-                                    .child(
-                                        h_flex()
-                                            .w_full()
-                                            .items_center()
-                                            .justify_start()
-                                            .gap_4()
-                                            .child(Icon::new(IconName::Hammer).size_8())
-                                            .child(
-                                                v_flex()
-                                                    .w_full()
-                                                    .items_start()
-                                                    .justify_center()
-                                                    .gap_1()
-                                                    .child(
-                                                        div()
-                                                            .text_2xl()
-                                                            .font_bold()
-                                                            .child("Rebuild"),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_lg()
-                                                            .text_color(theme.colors.muted_foreground)
-                                                            .child(
-                                                                "Try compiling again with the current files",
-                                                            ),
-                                                    ),
-                                            ),
-                                    ),
+                                    })),
                             )
                             // Edit code
                             .child(
-                                Button::new("edit-code")
+                                ActionButton::new("edit-code")
+                                    .icon(Icon::new(IconName::SquarePen).size_8())
+                                    .title("Edit Code")
+                                    .description("Open the files in the explorer")
+                                    .description_color(theme.colors.muted_foreground)
+                                    .gap_2()
                                     .w_full()
-                                    .min_h_24()
-                                    .px_6()
-                                    .py_4()
+                                    .min_h_16()
+                                    .px_4()
+                                    .py_1()
                                     .rounded_xl()
                                     .border_2()
                                     .border_color(theme.colors.border)
                                     .bg(theme.colors.secondary)
                                     .on_click(cx.listener(|_this, _event, _window, cx| {
                                         cx.emit(BuildFailEvent::EditCode);
-                                    }))
-                                    .child(
-                                        h_flex()
-                                            .w_full()
-                                            .items_center()
-                                            .justify_start()
-                                            .gap_4()
-                                            .child(Icon::new(IconName::SquarePen).size_8())
-                                            .child(
-                                                v_flex()
-                                                    .w_full()
-                                                    .items_start()
-                                                    .justify_center()
-                                                    .gap_1()
-                                                    .child(
-                                                        div()
-                                                            .text_2xl()
-                                                            .font_bold()
-                                                            .child("Edit Code"),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_lg()
-                                                            .text_color(theme.colors.muted_foreground)
-                                                            .child(
-                                                                "Open the files in the explorer",
-                                                            ),
-                                                    ),
-                                            ),
-                                    ),
+                                    })),
                             ),
                     ),
             )

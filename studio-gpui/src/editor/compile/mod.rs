@@ -19,16 +19,25 @@ pub mod fail;
 pub mod progress;
 pub mod success;
 
+/// Events emitted by the build stage.
 pub enum BuildEvent {
+    /// Requests navigation to the deployment stage after a successful build.
     ContinueToDeploy,
+
+    /// Indicates that the build stage has transitioned to a new state.
     StateChanged(StageState),
+
+    /// Requests an AI-assisted fix for the supplied compilation error.
     FixWithAI(String),
 }
 
-/// UI component for the project's build stage.
+/// UI controller for the project's build stage.
 ///
-/// The parent controller owns the build operation and updates the stage state
-/// when compilation starts, succeeds, or fails.
+/// Coordinates the build lifecycle, including project preparation,
+/// compilation, saving build output, and transitioning between stage states.
+///
+/// The actual compilation runs on GPUI's background executor, while stage
+/// updates and UI interactions are handled through the GPUI context.
 pub struct Build {
     project: WeakEntity<Project>,
     state: StageState,
@@ -59,7 +68,16 @@ impl StageView for Build {
 }
 
 impl Build {
-    /// Creates a build stage in its initial state.
+    /// Creates a build stage associated with the given project.
+    ///
+    /// Initializes the progress, success, and failure views and subscribes to
+    /// their events. The initial stage state is [`StageState::Progress`].
+    ///
+    /// # Arguments
+    ///
+    /// * `project` - Weak reference to the project being built.
+    /// * `window` - Window used to initialize the child views.
+    /// * `cx` - Entity context used to create and subscribe to child entities.
     pub fn new(project: WeakEntity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let progress = cx.new(|cx| BuildProgress::new(window, cx));
         let success = cx.new(|cx| BuildSuccess::new(window, cx));
@@ -74,6 +92,7 @@ impl Build {
                         eprint!("Project is no longer valid");
                         return;
                     };
+
                     let file = &project.read(cx).root;
                     if let Err(error) = open::that(file) {
                         eprint!("Failed to open files: {error}");
@@ -97,6 +116,7 @@ impl Build {
                         eprint!("Project is no longer valid");
                         return;
                     };
+
                     let file = project.read(cx).project_file();
                     if let Err(error) = open::that(file) {
                         eprint!("Failed to open generated file: {error}");
@@ -106,6 +126,7 @@ impl Build {
         );
 
         let _subscriptions = vec![success_sub, fail_sub];
+
         Self {
             project,
             state: StageState::Progress,
@@ -116,6 +137,18 @@ impl Build {
         }
     }
 
+    /// Appends a progress message and updates the compilation progress.
+    ///
+    /// When a progress value is provided, the indicator either transitions
+    /// immediately or animates to the specified value over the given duration.
+    /// If no value is provided, the progress indicator becomes indeterminate.
+    ///
+    /// # Arguments
+    ///
+    /// * `message` - Description of the current build operation.
+    /// * `value` - Optional progress value.
+    /// * `duration` - Optional animation duration for the progress transition.
+    /// * `cx` - Entity context used to update the progress view.
     fn report_progress(
         &mut self,
         message: &str,
@@ -136,7 +169,25 @@ impl Build {
         });
     }
 
-    /// Builds the generated code and reconciles stage states.
+    /// Starts the build process asynchronously.
+    ///
+    /// The build process:
+    ///
+    /// 1. Initializes the progress view.
+    /// 2. Reloads the project from disk.
+    /// 3. Prepares the build environment.
+    /// 4. Compiles the generated firmware in the background.
+    /// 5. Applies the compilation output and saves the project.
+    /// 6. Transitions to the success or failure state.
+    ///
+    /// Progress updates are reported throughout the process. The operation
+    /// runs independently of the current UI interaction and is detached from
+    /// the calling context.
+    ///
+    /// # Arguments
+    ///
+    /// * `cx` - Entity context used to access application services and spawn
+    ///   the asynchronous build task.
     pub(crate) fn build(&mut self, cx: &mut Context<Self>) {
         self.set_state(StageState::Progress, cx);
 
@@ -207,6 +258,7 @@ impl Build {
             )
             .await;
 
+            // Compilation may be time-consuming, so run it outside the UI executor.
             let output = match cx
                 .background_executor()
                 .spawn(async move { input.compile() })
@@ -273,6 +325,15 @@ impl Build {
     }
 }
 
+/// Waits for the specified duration using the application's Tokio runtime.
+///
+/// Spawning the timer on the provided runtime ensures that the delay does not
+/// block the GPUI executor.
+///
+/// # Arguments
+///
+/// * `runtime` - Tokio runtime handle used to execute the timer.
+/// * `duration` - Amount of time to wait.
 async fn wait(runtime: &tokio::runtime::Handle, duration: Duration) {
     let _ = runtime
         .spawn(async move {
@@ -281,6 +342,20 @@ async fn wait(runtime: &tokio::runtime::Handle, duration: Duration) {
         .await;
 }
 
+/// Updates the build progress view and optionally waits for the transition.
+///
+/// The progress update is applied through the build entity. If a duration is
+/// provided, the helper waits for that duration before returning, allowing
+/// progress animations and status messages to remain visible.
+///
+/// # Arguments
+///
+/// * `build` - Weak reference to the build stage.
+/// * `message` - Progress message to display.
+/// * `value` - Optional progress value; `None` indicates indeterminate progress.
+/// * `duration` - Optional duration for the progress transition and subsequent wait.
+/// * `runtime` - Tokio runtime used for the delay.
+/// * `cx` - Asynchronous application context used to update the build entity.
 async fn update_progress(
     build: &WeakEntity<Build>,
     message: &str,
@@ -298,6 +373,18 @@ async fn update_progress(
     }
 }
 
+/// Reports a build failure and transitions the stage to its failure state.
+///
+/// Appends the failure message to the progress log, switches the progress
+/// indicator to an indeterminate state, and forwards the underlying error
+/// to the failure view.
+///
+/// # Arguments
+///
+/// * `build` - Weak reference to the build stage.
+/// * `message` - User-facing failure message displayed in the progress log.
+/// * `error` - Detailed error information passed to the failure view.
+/// * `cx` - Asynchronous application context used to update the build entity.
 fn report_failure(
     build: &WeakEntity<Build>,
     message: String,

@@ -2,13 +2,11 @@ use gpui_kit::{
     Context, EventEmitter, IntoElement, ParentElement, Render, Styled, Window,
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
-    component::{
-        ActiveTheme, Icon,
-        alert::Alert,
-        button::{Button, ButtonVariants},
-    },
+    component::{ActiveTheme, Icon, button::ButtonVariants},
     div,
 };
+
+use crate::components::{action_button::ActionButton, error_banner::error_banner};
 
 pub enum GenerationFailEvent {
     BackToPrompt,
@@ -35,12 +33,9 @@ impl GenerationFailed {
 }
 
 impl Render for GenerationFailed {
-    fn render(
-        &mut self,
-        _window: &mut gpui_kit::Window,
-        cx: &mut gpui_kit::prelude::Context<Self>,
-    ) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
+
         div()
             .size_full()
             .v_flex()
@@ -56,11 +51,9 @@ impl Render for GenerationFailed {
                     .justify_start()
                     .gap_4()
                     .child(
-                        div().child(
-                            Icon::new(IconName::CircleX)
-                                .size_12()
-                                .text_color(theme.colors.danger),
-                        ),
+                        Icon::new(IconName::CircleX)
+                            .size_12()
+                            .text_color(theme.colors.danger),
                     )
                     .child(
                         v_flex()
@@ -81,12 +74,9 @@ impl Render for GenerationFailed {
                             ),
                     ),
             )
-            .child(
-                Alert::error("banner-error", self.error.to_owned())
-                    .text_lg()
-                    .banner()
-                    .icon(Icon::empty()),
-            )
+            // Error message
+            .child(error_banner("banner-error", self.error.clone()))
+            // Recovery options
             .child(
                 v_flex()
                     .items_stretch()
@@ -97,87 +87,47 @@ impl Render for GenerationFailed {
                         v_flex()
                             .w_full()
                             .gap_3()
+                            // Regenerate
                             .child(
-                                Button::new("regenerate")
+                                ActionButton::new("regenerate")
                                     .primary()
+                                    .icon(Icon::new(IconName::RotateCcw).size_8())
+                                    .title("Regenerate")
+                                    .description("Try generating again with the current prompt")
+                                    .description_color(theme.colors.muted)
+                                    .gap_2()
                                     .w_full()
-                                    .min_h_24()
-                                    .px_6()
-                                    .py_4()
+                                    .min_h_16()
+                                    .px_4()
+                                    .py_1()
                                     .rounded_xl()
                                     .on_click(cx.listener(|_this, _event, _window, cx| {
                                         cx.emit(GenerationFailEvent::Regenerate);
-                                    }))
-                                    .child(
-                                        h_flex()
-                                            .w_full()
-                                            .items_center()
-                                            .justify_start()
-                                            .gap_4()
-                                            .child(Icon::new(IconName::RotateCcw).size_8())
-                                            .child(
-                                                v_flex()
-                                                    .w_full()
-                                                    .items_start()
-                                                    .justify_center()
-                                                    .gap_1()
-                                                    .child(
-                                                        div()
-                                                            .text_2xl()
-                                                            .font_bold()
-                                                            .child("Regenerate"),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_lg()
-                                                            .text_color(theme.colors.muted)
-                                                            .child("Try generating again with the current prompt"),
-                                                    ),
-                                            )
-                                    ),
+                                    })),
                             )
+                            // Back to prompt
                             .child(
-                                Button::new("back-to-prompt")
+                                ActionButton::new("back-to-prompt")
+                                    .icon(Icon::new(IconName::SquareSlash).size_8())
+                                    .title("Back to prompt")
+                                    .description(
+                                        "Try chaging the propt or switching to a different model.",
+                                    )
+                                    .description_color(theme.colors.muted_foreground)
+                                    .gap_2()
                                     .w_full()
-                                    .min_h_24()
-                                    .px_6()
-                                    .py_4()
+                                    .min_h_16()
+                                    .px_4()
+                                    .py_1()
                                     .rounded_xl()
                                     .border_2()
                                     .border_color(theme.colors.border)
                                     .bg(theme.colors.secondary)
                                     .on_click(cx.listener(|_this, _event, _window, cx| {
                                         cx.emit(GenerationFailEvent::BackToPrompt);
-                                    }))
-                                    .child(
-                                        h_flex()
-                                            .w_full()
-                                            .items_center()
-                                            .justify_start()
-                                            .gap_4()
-                                            .child(Icon::new(IconName::SquareSlash).size_8())
-                                            .child(
-                                                v_flex()
-                                                    .w_full()
-                                                    .items_start()
-                                                    .justify_center()
-                                                    .gap_1()
-                                                    .child(
-                                                        div()
-                                                            .text_2xl()
-                                                            .font_bold()
-                                                            .child("Back to prompt"),
-                                                    )
-                                                    .child(
-                                                        div()
-                                                            .text_lg()
-                                                            .text_color(theme.colors.muted_foreground)
-                                                            .child("Try chaging the propt or switching to a different model."),
-                                                    ),
-                                            )
-                                    ),
+                                    })),
                             ),
-                    )
+                    ),
             )
     }
 }

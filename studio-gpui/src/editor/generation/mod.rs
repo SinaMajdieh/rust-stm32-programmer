@@ -30,18 +30,26 @@ use crate::{
     tokio_runtime::TokioRuntime,
 };
 
+/// Events emitted by the generation stage.
 pub enum GenerationEvent {
+    /// The generation stage changed its state.
     StateChanged(StageState),
+    /// Generation completed successfully and the user can proceed to the build stage.
     ContinueToBuild,
 }
 
 impl EventEmitter<GenerationEvent> for Generation {}
 
+/// Manages the code-generation workflow and its UI.
 #[derive(Debug)]
 pub struct Generation {
+    /// The prompt interface used to configure and submit a generation request.
     pub prompt: Entity<Prompt>,
+    /// The progress interface displayed while generation is running.
     pub progress: Entity<GenerationProgress>,
+    /// The failure interface displayed when generation fails.
     pub fail: Entity<GenerationFailed>,
+    /// The success interface displayed when generation completes.
     pub success: Entity<GenerationSuccess>,
     project: WeakEntity<Project>,
     state: StageState,
@@ -67,6 +75,7 @@ impl StageView for Generation {
 }
 
 impl Generation {
+    /// Creates the generation stage and subscribes to its child components' events.
     pub fn new(project: WeakEntity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let prompt = cx.new(|cx| Prompt::new(window, cx));
         let prompt_subscription = cx.subscribe(
@@ -128,12 +137,18 @@ impl Generation {
         }
     }
 
+    /// Updates the generation progress indicator to the specified step.
     fn set_progress_step(&mut self, step: GenerationStep, cx: &mut Context<Self>) {
         self.progress.update(cx, |progress, cx| {
             progress.set_step(step, cx);
         });
     }
 
+    /// Starts generating code for the project using the selected model.
+    ///
+    /// Updates the stage state and progress indicator, then runs generation
+    /// asynchronously. On completion, applies and saves the generated code
+    /// to the project.
     pub(crate) fn generate(&mut self, prompt: String, model: ModelId, cx: &mut Context<Self>) {
         self.set_state(StageState::Progress, cx);
         self.set_progress_step(GenerationStep::Preparing, cx);
@@ -210,6 +225,10 @@ impl Generation {
         .detach();
     }
 }
+
+/// Waits for the specified duration using the Tokio runtime.
+///
+/// Spawns a task to perform the sleep and awaits its completion.
 async fn wait(runtime: &tokio::runtime::Handle, millis: u64) {
     let _ = runtime
         .spawn(async move {
@@ -218,6 +237,7 @@ async fn wait(runtime: &tokio::runtime::Handle, millis: u64) {
         .await;
 }
 
+/// Updates the generation progress step if the generation entity is still alive.
 fn update_progress(
     generation: &WeakEntity<Generation>,
     cx: &mut gpui_kit::AsyncApp,
@@ -228,6 +248,7 @@ fn update_progress(
     });
 }
 
+/// Marks generation as failed if the generation entity is still alive.
 fn fail(
     generation: &WeakEntity<Generation>,
     cx: &mut gpui_kit::AsyncApp,
@@ -240,6 +261,7 @@ fn fail(
     });
 }
 
+/// Marks generation as successful if the generation entity is still alive.
 fn succeed(generation: &WeakEntity<Generation>, cx: &mut gpui_kit::AsyncApp) {
     let _ = generation.update(cx, |generation, cx| {
         generation.set_state(StageState::Success, cx);

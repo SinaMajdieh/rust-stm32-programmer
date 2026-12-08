@@ -1,11 +1,8 @@
 use gpui_kit::{
     Context, IntoElement, ParentElement, Render, Styled, Window,
     assets::IconName,
-    base::{StyledExt, h_flex, v_flex},
-    component::{
-        ActiveTheme, Colorize, Icon, Sizable,
-        button::{Button, ButtonVariants},
-    },
+    base::{StyledExt, v_flex},
+    component::{ActiveTheme, Colorize, Icon},
     div,
 };
 
@@ -54,35 +51,6 @@ impl Render for DeploySuccess {
                             .text_center()
                             .text_align(gpui_kit::TextAlign::Center)
                             .child("Your firmware has been programmed and verified."),
-                    ),
-            )
-            .child(
-                h_flex()
-                    .items_stretch()
-                    .justify_between()
-                    .flex_wrap()
-                    .gap_4()
-                    .min_h_16()
-                    .child(
-                        Button::new("view-files")
-                            .large()
-                            .text_lg()
-                            .h_full()
-                            .flex_1()
-                            .min_w_32()
-                            .label("View Files")
-                            .rounded_md(),
-                    )
-                    .child(
-                        Button::new("back-to-project")
-                            .large()
-                            .text_lg()
-                            .h_full()
-                            .flex_1()
-                            .min_w_32()
-                            .primary()
-                            .label("Back to Project")
-                            .rounded_md(),
                     ),
             )
             .child(
