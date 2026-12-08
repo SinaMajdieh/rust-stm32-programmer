@@ -1,16 +1,18 @@
 use backend::project::Project;
 use gpui_kit::{
     AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription,
-    WeakEntity, Window, base::StyledExt, div,
+    WeakEntity, Window,
+    base::StyledExt,
+    component::{ActiveTheme, Colorize},
+    div,
 };
 
-use crate::{
-    components::workflow_stepper::{WorkflowStage, WorkflowStepper},
-    editor::{
-        compile::{Build, BuildEvent},
-        deploy::{Deploy, DeployEvent},
-        generation::{Generation, GenerationEvent},
-    },
+use crate::editor::{
+    QuickActionMenu, QuickActionMenuEvent,
+    compile::{Build, BuildEvent},
+    deploy::{Deploy, DeployEvent},
+    generation::{Generation, GenerationEvent},
+    stage::{StageState, StageView},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +26,7 @@ pub enum EditorState {
 #[derive(Debug)]
 pub struct Editor {
     project: Entity<Project>,
-    workflow_stepper: Entity<WorkflowStepper>,
+    quickactions: Entity<QuickActionMenu>,
     generation: Entity<Generation>,
     build: Entity<Build>,
     deploy: Entity<Deploy>,
@@ -36,18 +38,18 @@ impl Editor {
     /// Creates the editor and subscribes to stage events.
     pub fn new(project: Project, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let project = cx.new(|_| project);
-        let workflow_stepper = init_stepper(cx);
+        let (quickactions, quickactions_sub) = init_quickactions(project.downgrade(), cx);
         let (generation, generation_sub) = init_genertation(project.downgrade(), window, cx);
         let (build, build_sub) = init_build(project.downgrade(), window, cx);
         let (deploy, deploy_sub) = init_deploy(project.downgrade(), window, cx);
         Self {
             project,
-            workflow_stepper,
+            quickactions,
             generation,
             build,
             deploy,
             state: EditorState::Generation,
-            _subscriptions: vec![generation_sub, build_sub, deploy_sub],
+            _subscriptions: vec![generation_sub, build_sub, deploy_sub, quickactions_sub],
         }
     }
 
@@ -69,24 +71,30 @@ impl Editor {
             deploy.deploy(cx);
         });
     }
-
-    fn set_stepper_stage(&self, stage: WorkflowStage, cx: &mut Context<Self>) {
-        self.workflow_stepper
-            .update(cx, |stepper, cx| stepper.set_stage(stage, cx));
-    }
 }
 
 // Methods for initializing views
 
-fn init_stepper(cx: &mut Context<Editor>) -> Entity<WorkflowStepper> {
-    cx.new(|_| {
-        WorkflowStepper::new("workflow-stepper")
-            .stage(WorkflowStage::Generation)
-            .generation_description("Ready for generating")
-            .build_description("Ready to build")
-            .deploy_description("Ready to deploy")
-            .done_description("Yayy!")
-    })
+fn init_quickactions(
+    project: WeakEntity<Project>,
+    cx: &mut Context<Editor>,
+) -> (Entity<QuickActionMenu>, Subscription) {
+    let quickactions = cx.new(|cx| QuickActionMenu::new(project, cx));
+    let quickactions_sub = cx.subscribe(
+        &quickactions,
+        |this, _generation, event: &QuickActionMenuEvent, cx| match event {
+            QuickActionMenuEvent::Prompt => {
+                this.set_state(EditorState::Generation, cx);
+                this.generation.update(cx, |generation, cx| {
+                    generation.set_state(StageState::Ready, cx);
+                });
+            }
+            QuickActionMenuEvent::Build => this.build(cx),
+            QuickActionMenuEvent::Deploy => this.deploy(cx),
+        },
+    );
+
+    (quickactions, quickactions_sub)
 }
 
 fn init_genertation(
@@ -100,9 +108,9 @@ fn init_genertation(
         |this, _generation, event: &GenerationEvent, cx| match event {
             GenerationEvent::ContinueToBuild => this.build(cx),
             GenerationEvent::StateChanged(state) => {
-                if state.is_succeeded() {
-                    this.set_stepper_stage(WorkflowStage::Build, cx);
-                }
+                this.quickactions.update(cx, |quickactions, cx| {
+                    quickactions.set_generation_loading(state.is_busy(), cx);
+                });
             }
         },
     );
@@ -139,9 +147,9 @@ fn init_build(
             })},
             BuildEvent::ContinueToDeploy => this.deploy(cx),
             BuildEvent::StateChanged(state) => {
-                if state.is_succeeded() {
-                    this.set_stepper_stage(WorkflowStage::Deploy, cx);
-                }
+                this.quickactions.update(cx, |quickactions, cx|{
+                    quickactions.set_build_loading(state.is_busy(), cx);
+                })
             }
         });
     (build, build_subscription)
@@ -158,9 +166,9 @@ fn init_deploy(
             &deploy,
             |this, _deploy, event: &DeployEvent, cx| match event {
                 DeployEvent::StateChanged(state) => {
-                    if state.is_succeeded() {
-                        this.set_stepper_stage(WorkflowStage::Done, cx);
-                    }
+                    this.quickactions.update(cx, |quickactions, cx| {
+                        quickactions.set_deploy_loading(state.is_busy(), cx);
+                    });
                 }
             },
         );
@@ -168,17 +176,32 @@ fn init_deploy(
 }
 
 impl Render for Editor {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
         div()
             .size_full()
-            .v_flex()
+            .h_flex()
+            .items_start()
             .p_4()
-            .gap_3()
-            .child(self.workflow_stepper.clone())
-            .child(match self.state {
+            .gap_6()
+            .child(
+                div()
+                    .bg(theme.colors.secondary.darken(0.4))
+                    .h_full()
+                    .min_w_64()
+                    .max_w_128()
+                    .flex_grow(1.)
+                    .border_1()
+                    .border_color(theme.colors.border)
+                    .rounded_md()
+                    .px_6()
+                    .py_6()
+                    .child(self.quickactions.clone()),
+            )
+            .child(div().h_full().flex_grow(5.).child(match self.state {
                 EditorState::Generation => self.generation.clone().into_any_element(),
                 EditorState::Build => self.build.clone().into_any_element(),
                 EditorState::Deploy => self.deploy.clone().into_any_element(),
-            })
+            }))
     }
 }

@@ -1,12 +1,12 @@
 #![allow(dead_code)]
 
 use gpui_kit::{
-    Context, ElementId, IntoElement, ParentElement, Render, SharedString, StyleRefinement, Styled,
-    Window,
+    App, Context, ElementId, IntoElement, ParentElement, Render, RenderOnce, SharedString,
+    StyleRefinement, Styled, Window,
     assets::IconName,
     base::{StyledExt, v_flex},
     component::{
-        ActiveTheme, Colorize, Icon, Sizable,
+        ActiveTheme, Icon, Sizable,
         stepper::{Stepper, StepperItem},
     },
     div,
@@ -36,7 +36,7 @@ impl WorkflowStage {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct WorkflowStep {
     label: SharedString,
     description: SharedString,
@@ -63,6 +63,7 @@ impl WorkflowStep {
     }
 }
 
+#[derive(IntoElement, Clone, Debug)]
 pub struct WorkflowStepper {
     id: ElementId,
     stage: WorkflowStage,
@@ -169,7 +170,13 @@ impl Styled for WorkflowStepper {
 }
 
 impl Render for WorkflowStepper {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        <Self as RenderOnce>::render(self.clone(), window, cx)
+    }
+}
+
+impl RenderOnce for WorkflowStepper {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let stage = self.stage;
 
@@ -206,20 +213,13 @@ impl Render for WorkflowStepper {
             })
             .collect::<Vec<_>>();
 
-        div()
-            .p_8()
-            .bg(theme.colors.secondary.darken(0.25))
-            .border_color(theme.colors.border)
-            .border_1()
-            .rounded_md()
-            .refine_style(&self.style)
-            .child(
-                Stepper::new(self.id.clone())
-                    .large()
-                    .disabled(true)
-                    .selected_index(stage.index())
-                    .text_center(true)
-                    .items(items),
-            )
+        div().p_8().refine_style(&self.style).child(
+            Stepper::new(self.id.clone())
+                .large()
+                .disabled(true)
+                .selected_index(stage.index())
+                .text_center(true)
+                .items(items),
+        )
     }
 }

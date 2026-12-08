@@ -75,7 +75,7 @@ impl Deploy {
 
         Self {
             project,
-            state: StageState::Progress,
+            state: StageState::Stale,
             progress,
             success,
             fail,
@@ -198,6 +198,7 @@ impl Render for Deploy {
             StageState::Progress => self.progress.clone().into_any_element(),
             StageState::Success => self.success.clone().into_any_element(),
             StageState::Failure => self.fail.clone().into_any_element(),
+            _ => div().into_any_element(),
         }
     }
 }

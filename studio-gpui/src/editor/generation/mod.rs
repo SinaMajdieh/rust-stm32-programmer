@@ -12,7 +12,7 @@ use backend::{
 pub use fail::GenerationFailed;
 use gpui_kit::{
     AppContext, Context, Entity, EventEmitter, IntoElement, Render, Subscription, WeakEntity,
-    Window,
+    Window, div,
 };
 pub use progress::GenerationProgress;
 pub use prompt::Prompt;
@@ -257,6 +257,7 @@ impl Render for Generation {
             StageState::Progress => self.progress.clone().into_any_element(),
             StageState::Failure => self.fail.clone().into_any_element(),
             StageState::Success => self.success.clone().into_any_element(),
+            _ => div().into_any_element(),
         }
     }
 }

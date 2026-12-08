@@ -34,7 +34,7 @@ fn main() {
 
             cx.set_global(TokioRuntime::new());
 
-            let bounds = Bounds::centered(None, size(px(1000.0), px(700.0)), cx);
+            let bounds = Bounds::centered(None, size(px(1200.0), px(800.0)), cx);
 
             cx.open_window(
                 WindowOptions {
@@ -44,7 +44,7 @@ fn main() {
                         appears_transparent: false,
                         ..Default::default()
                     }),
-                    window_min_size: Some(size(px(1000.0), px(700.0))),
+                    window_min_size: Some(size(px(900.0), px(600.0))),
                     ..Default::default()
                 },
                 |window, cx| {

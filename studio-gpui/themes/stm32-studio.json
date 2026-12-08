@@ -230,7 +230,7 @@
     {
       "name": "STM32 Studio Dark",
       "mode": "dark",
-      "font.size": 14,
+      "font.size": 18,
       "mono_font.size": 13,
       "radius": 5,
       "radius.lg": 7,

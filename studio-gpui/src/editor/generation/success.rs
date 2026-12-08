@@ -3,11 +3,13 @@ use gpui_kit::{
     assets::IconName,
     base::{StyledExt, h_flex, v_flex},
     component::{
-        ActiveTheme, Icon, Sizable,
+        ActiveTheme, Colorize, Icon, Sizable,
         button::{Button, ButtonVariants},
     },
     div,
 };
+
+use crate::components::workflow_stepper::{WorkflowStage, WorkflowStepper};
 
 pub enum GenerationSuccessEvent {
     Continue,
@@ -35,9 +37,6 @@ impl Render for GenerationSuccess {
             .size_full()
             .v_flex()
             .justify_start()
-            .border_1()
-            .border_color(theme.colors.border)
-            .rounded_md()
             .px_8()
             .py_12()
             .gap_8()
@@ -100,44 +99,18 @@ impl Render for GenerationSuccess {
                             })),
                     ),
             )
-        // .child(
-        //     div()
-        //         .p_8()
-        //         .bg(theme.colors.secondary.darken(0.25))
-        //         .border_color(theme.colors.border)
-        //         .border_1()
-        //         .rounded_md()
-        //         .child(
-        //             Stepper::new("stepper")
-        //                 .large()
-        //                 .disabled(true)
-        //                 .selected_index(1)
-        //                 .text_center(true)
-        //                 .items([
-        //                     StepperItem::new()
-        //                         .icon(Icon::new(IconName::Check).large())
-        //                         .child(v_flex().items_center().child("Generate").child(
-        //                             div().text_color(theme.colors.muted_foreground).child(""),
-        //                         )),
-        //                     StepperItem::new().child(
-        //                         v_flex().items_center().child("Build").child(
-        //                             div()
-        //                                 .text_color(theme.colors.muted_foreground)
-        //                                 .child("Ready to build"),
-        //                         ),
-        //                     ),
-        //                     StepperItem::new().child(
-        //                         v_flex().items_center().child("Deploy").child(
-        //                             div().text_color(theme.colors.muted_foreground).child(""),
-        //                         ),
-        //                     ),
-        //                     StepperItem::new()
-        //                         .icon(Icon::new(IconName::Sparkle).large())
-        //                         .child(v_flex().items_center().child("Done").child(
-        //                             div().text_color(theme.colors.muted_foreground).child(""),
-        //                         )),
-        //                 ]),
-        //         ),
-        // )
+            .child(
+                div()
+                    .p_8()
+                    .bg(theme.colors.secondary.darken(0.25))
+                    .border_color(theme.colors.border)
+                    .border_1()
+                    .rounded_md()
+                    .child(
+                        WorkflowStepper::new("workflow-stepper")
+                            .stage(WorkflowStage::Build)
+                            .build_description("Ready to build"),
+                    ),
+            )
     }
 }

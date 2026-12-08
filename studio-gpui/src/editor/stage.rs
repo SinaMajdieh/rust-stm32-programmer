@@ -7,6 +7,7 @@ pub enum StageState {
     Progress,
     Failure,
     Success,
+    Stale,
 }
 
 impl StageState {
@@ -24,6 +25,10 @@ impl StageState {
 
     pub fn is_succeeded(&self) -> bool {
         *self == StageState::Success
+    }
+
+    pub fn is_stale(&self) -> bool {
+        *self == StageState::Stale
     }
 }
 
@@ -53,5 +58,9 @@ pub trait StageView: Sized + 'static {
 
     fn is_succeeded(&self) -> bool {
         self.state().is_succeeded()
+    }
+
+    fn is_stale(&self) -> bool {
+        self.state().is_stale()
     }
 }

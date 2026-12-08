@@ -125,9 +125,6 @@ impl Render for Prompt {
             .size_full()
             .v_flex()
             .justify_start()
-            .border_1()
-            .border_color(theme.colors.border)
-            .rounded_md()
             .px_8()
             .py_12()
             .gap_4()
@@ -175,6 +172,7 @@ impl Render for Prompt {
                             .child(
                                 h_flex()
                                     .flex_1()
+                                    .flex_grow(3.)
                                     .min_w_64()
                                     .items_center()
                                     .gap_2()
