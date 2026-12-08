@@ -77,7 +77,22 @@ impl StageView for Generation {
 impl Generation {
     /// Creates the generation stage and subscribes to its child components' events.
     pub fn new(project: WeakEntity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let prompt = cx.new(|cx| Prompt::new(window, cx));
+        let project_prompt = project.upgrade().and_then(|project| {
+            project
+                .read(cx)
+                .generation()
+                .map(|generation| generation.request().prompt.clone())
+        });
+
+        let prompt = cx.new(|cx| {
+            let prompt = Prompt::new(window, cx);
+
+            if let Some(project_prompt) = &project_prompt {
+                prompt.set_prompt_text(project_prompt, window, cx);
+            }
+
+            prompt
+        });
         let prompt_subscription = cx.subscribe(
             &prompt,
             |this, _prompt, event: &PromptEvent, cx| match event {

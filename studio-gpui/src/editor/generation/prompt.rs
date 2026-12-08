@@ -91,7 +91,6 @@ impl Prompt {
             TextareaState::new(window, cx)
                 .auto_grow(6, 10)
                 .placeholder(MODEL_SELECT_PLACEHOLDER)
-                .default_value("Make the onboard LED blink every 2 seconds.")
         });
 
         Self { prompt, models }
@@ -99,6 +98,22 @@ impl Prompt {
 
     pub fn selected_model(&self, cx: &mut Context<Self>) -> Option<ModelId> {
         self.models.read(cx).selected_value().map(Model::id)
+    }
+
+    /// Replaces the current prompt with the supplied text.
+    ///
+    /// This clears the textarea's undo history and does not emit an
+    /// [`InputEvent::Change`] event.
+    ///
+    pub fn set_prompt_text(
+        &self,
+        text: impl Into<SharedString>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.prompt.update(cx, |state, cx| {
+            state.set_value(text.into(), window, cx);
+        });
     }
 
     /// Validates the form and emits a generation request.
