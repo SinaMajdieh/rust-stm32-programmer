@@ -18,6 +18,10 @@ use gpui_kit::{
 /// Wraps [`Button`] while preserving its interaction and configuration APIs,
 /// including click handling, variants, disabled state, loading state, tooltips,
 /// and sizing.
+///
+/// The title, description, and icon can each be styled independently through
+/// [`title_style`](Self::title_style), [`description_style`](Self::description_style),
+/// and [`icon_style`](Self::icon_style).
 #[derive(IntoElement)]
 pub struct ActionButton {
     base: Button,
@@ -27,6 +31,9 @@ pub struct ActionButton {
     description_color: Option<Hsla>,
     loading: bool,
     style: StyleRefinement,
+    title_style: StyleRefinement,
+    description_style: StyleRefinement,
+    icon_style: StyleRefinement,
 }
 
 impl ActionButton {
@@ -42,6 +49,9 @@ impl ActionButton {
             description_color: None,
             loading: false,
             style: StyleRefinement::default(),
+            title_style: StyleRefinement::default(),
+            description_style: StyleRefinement::default(),
+            icon_style: StyleRefinement::default(),
         }
     }
 
@@ -70,6 +80,40 @@ impl ActionButton {
     /// The icon is replaced by a spinner while the button is loading.
     pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    /// Styles the title text using fluent style methods.
+    ///
+    /// Applied on top of the defaults (`text_lg` + `font_bold`), so anything
+    /// you set here overrides them.
+    ///
+    /// ```ignore
+    /// ActionButton::new("save").title("Save").title_style(|s| s.text_xl().font_semibold())
+    /// ```
+    pub fn title_style(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+        self.title_style = f(self.title_style);
+        self
+    }
+
+    /// Styles the description text using fluent style methods.
+    ///
+    /// ```ignore
+    /// ActionButton::new("save").description("Saves the file").description_style(|s| s.text_sm())
+    /// ```
+    pub fn description_style(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+        self.description_style = f(self.description_style);
+        self
+    }
+
+    /// Styles the icon (and the loading spinner that replaces it) using
+    /// fluent style methods.
+    ///
+    /// ```ignore
+    /// ActionButton::new("save").icon(IconName::Save).icon_style(|s| s.size_8())
+    /// ```
+    pub fn icon_style(mut self, f: impl FnOnce(StyleRefinement) -> StyleRefinement) -> Self {
+        self.icon_style = f(self.icon_style);
         self
     }
 
@@ -137,14 +181,27 @@ impl RenderOnce for ActionButton {
             .description_color
             .unwrap_or_else(|| cx.theme().muted_foreground);
 
+        let icon_style = self.icon_style;
+
         let text = v_flex()
             .w_full()
             .items_start()
             .justify_center()
             .gap_1()
-            .child(div().text_lg().font_bold().child(self.title))
+            .child(
+                div()
+                    .text_lg()
+                    .font_bold()
+                    .child(self.title)
+                    .refine_style(&self.title_style),
+            )
             .when_some(self.description, |this, description| {
-                this.child(div().text_color(description_color).child(description))
+                this.child(
+                    div()
+                        .text_color(description_color)
+                        .child(description)
+                        .refine_style(&self.description_style),
+                )
             });
 
         self.base
@@ -153,9 +210,21 @@ impl RenderOnce for ActionButton {
             .px_4()
             .py_1()
             .rounded_xl()
-            .when(self.loading, |button| button.icon(Spinner::new()))
+            .when(self.loading, |button| {
+                // Spinner isn't `Styled`, so wrap it in a div that carries the icon style.
+                button.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Spinner::new())
+                        .refine_style(&icon_style),
+                )
+            })
             .when(!self.loading, |button| {
-                button.when_some(self.icon, |button, icon| button.child(icon))
+                button.when_some(self.icon, |button, icon| {
+                    button.child(icon.refine_style(&icon_style))
+                })
             })
             .child(text)
             .refine_style(&self.style)

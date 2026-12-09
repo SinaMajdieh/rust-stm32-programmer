@@ -20,6 +20,7 @@ pub use success::GenerationSuccess;
 
 use crate::{
     editor::{
+        ResourcesMenu,
         generation::{
             fail::GenerationFailEvent, progress::GenerationStep, prompt::PromptEvent,
             success::GenerationSuccessEvent,
@@ -77,18 +78,25 @@ impl StageView for Generation {
 impl Generation {
     /// Creates the generation stage and subscribes to its child components' events.
     pub fn new(project: WeakEntity<Project>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let project_prompt = project.upgrade().and_then(|project| {
-            project
-                .read(cx)
-                .generation()
-                .map(|generation| generation.request().prompt.clone())
-        });
+        let (project_prompt, selected_model) = project
+            .upgrade()
+            .and_then(|project| {
+                project.read(cx).generation().map(|g| {
+                    let request = g.request();
+                    (request.prompt.clone(), request.model.clone())
+                })
+            })
+            .unwrap_or_default();
 
         let prompt = cx.new(|cx| {
             let prompt = Prompt::new(window, cx);
 
-            if let Some(project_prompt) = &project_prompt {
-                prompt.set_prompt_text(project_prompt, window, cx);
+            if !project_prompt.is_empty() {
+                prompt.set_prompt_text(&project_prompt, window, cx);
+            }
+
+            if !selected_model.is_empty() {
+                prompt.set_model(selected_model.into(), window, cx);
             }
 
             prompt
@@ -110,14 +118,7 @@ impl Generation {
                     cx.emit(GenerationEvent::ContinueToBuild);
                 }
                 GenerationSuccessEvent::ViewCode => {
-                    let Some(project) = this.project.upgrade() else {
-                        eprint!("Project is no longer valid");
-                        return;
-                    };
-                    let file = project.read(cx).project_file();
-                    if let Err(error) = open::that(file) {
-                        eprint!("Failed to open generated file: {error}");
-                    }
+                    ResourcesMenu::open_code(&this.project, cx);
                 }
             },
         );

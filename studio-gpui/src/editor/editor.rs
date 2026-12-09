@@ -1,17 +1,15 @@
 use backend::project::Project;
 use gpui_kit::{
     AppContext, Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription,
-    WeakEntity, Window,
-    base::StyledExt,
-    component::{ActiveTheme, Colorize},
-    div,
+    WeakEntity, Window, base::StyledExt, div,
 };
 
 use crate::editor::{
-    QuickActionMenu, QuickActionMenuEvent,
+    QuickActionMenuEvent,
     compile::{Build, BuildEvent},
     deploy::{Deploy, DeployEvent},
     generation::{Generation, GenerationEvent},
+    side_panel::SidePanel,
     stage::{StageState, StageView},
 };
 
@@ -30,7 +28,7 @@ pub enum EditorState {
 #[derive(Debug)]
 pub struct Editor {
     project: Entity<Project>,
-    quickactions: Entity<QuickActionMenu>,
+    side_panel: Entity<SidePanel>,
     generation: Entity<Generation>,
     build: Entity<Build>,
     deploy: Entity<Deploy>,
@@ -42,18 +40,18 @@ impl Editor {
     /// Creates the editor, initializes its stages, and subscribes to their events.
     pub fn new(project: Project, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let project = cx.new(|_| project);
-        let (quickactions, quickactions_sub) = init_quickactions(project.downgrade(), cx);
+        let (side_panel, side_panel_sub) = init_side_panel(project.downgrade(), cx);
         let (generation, generation_sub) = init_genertation(project.downgrade(), window, cx);
         let (build, build_sub) = init_build(project.downgrade(), window, cx);
         let (deploy, deploy_sub) = init_deploy(project.downgrade(), window, cx);
         Self {
             project,
-            quickactions,
+            side_panel,
             generation,
             build,
             deploy,
             state: EditorState::Generation,
-            _subscriptions: vec![generation_sub, build_sub, deploy_sub, quickactions_sub],
+            _subscriptions: vec![generation_sub, build_sub, deploy_sub, side_panel_sub],
         }
     }
 
@@ -83,14 +81,14 @@ impl Editor {
 // Methods for initializing views
 
 /// Creates the quick-action menu and subscribes to its events.
-fn init_quickactions(
+fn init_side_panel(
     project: WeakEntity<Project>,
     cx: &mut Context<Editor>,
-) -> (Entity<QuickActionMenu>, Subscription) {
-    let quickactions = cx.new(|cx| QuickActionMenu::new(project, cx));
+) -> (Entity<SidePanel>, Subscription) {
+    let side_panel = cx.new(|cx| SidePanel::new(project, cx));
     let quickactions_sub = cx.subscribe(
-        &quickactions,
-        |this, _generation, event: &QuickActionMenuEvent, cx| match event {
+        &side_panel,
+        |this, _, event: &QuickActionMenuEvent, cx| match event {
             QuickActionMenuEvent::Prompt => {
                 this.set_state(EditorState::Generation, cx);
                 this.generation.update(cx, |generation, cx| {
@@ -102,7 +100,7 @@ fn init_quickactions(
         },
     );
 
-    (quickactions, quickactions_sub)
+    (side_panel, quickactions_sub)
 }
 
 /// Creates the generation stage and subscribes to its events.
@@ -117,8 +115,9 @@ fn init_genertation(
         |this, _generation, event: &GenerationEvent, cx| match event {
             GenerationEvent::ContinueToBuild => this.build(cx),
             GenerationEvent::StateChanged(state) => {
-                this.quickactions.update(cx, |quickactions, cx| {
-                    quickactions.set_generation_loading(state.is_busy(), cx);
+                let quick_actions = this.side_panel.read(cx).quick_actions();
+                let _ = quick_actions.update(cx, |quick_actions, cx| {
+                    quick_actions.set_generation_loading(state.is_busy(), cx);
                 });
             }
         },
@@ -158,9 +157,10 @@ fn init_build(
             }
             BuildEvent::ContinueToDeploy => this.deploy(cx),
             BuildEvent::StateChanged(state) => {
-                this.quickactions.update(cx, |quickactions, cx| {
-                    quickactions.set_build_loading(state.is_busy(), cx);
-                })
+                let quick_actions = this.side_panel.read(cx).quick_actions();
+                let _ = quick_actions.update(cx, |quick_actions, cx| {
+                    quick_actions.set_build_loading(state.is_busy(), cx);
+                });
             }
         });
     (build, build_subscription)
@@ -178,8 +178,9 @@ fn init_deploy(
             &deploy,
             |this, _deploy, event: &DeployEvent, cx| match event {
                 DeployEvent::StateChanged(state) => {
-                    this.quickactions.update(cx, |quickactions, cx| {
-                        quickactions.set_deploy_loading(state.is_busy(), cx);
+                    let quick_actions = this.side_panel.read(cx).quick_actions();
+                    let _ = quick_actions.update(cx, |quick_actions, cx| {
+                        quick_actions.set_deploy_loading(state.is_busy(), cx);
                     });
                 }
             },
@@ -189,28 +190,15 @@ fn init_deploy(
 
 impl Render for Editor {
     /// Renders the quick-action sidebar and the currently selected editor stage.
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
+    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        // let theme = cx.theme();
         div()
             .size_full()
             .h_flex()
             .items_start()
             .p_4()
             .gap_6()
-            .child(
-                div()
-                    .bg(theme.colors.secondary.darken(0.4))
-                    .h_full()
-                    .min_w_64()
-                    .max_w_128()
-                    .flex_grow(1.)
-                    .border_1()
-                    .border_color(theme.colors.border)
-                    .rounded_md()
-                    .px_6()
-                    .py_6()
-                    .child(self.quickactions.clone()),
-            )
+            .child(self.side_panel.clone())
             .child(div().h_full().flex_grow(5.).child(match self.state {
                 EditorState::Generation => self.generation.clone().into_any_element(),
                 EditorState::Build => self.build.clone().into_any_element(),

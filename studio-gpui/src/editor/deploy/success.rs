@@ -60,11 +60,7 @@ impl Render for DeploySuccess {
                     .border_color(theme.colors.border)
                     .border_1()
                     .rounded_md()
-                    .child(
-                        WorkflowStepper::new("workflow-stepper")
-                            .stage(WorkflowStage::Done)
-                            .done_description("Project has been deployed"),
-                    ),
+                    .child(WorkflowStepper::new("workflow-stepper").stage(WorkflowStage::Done)),
             )
     }
 }

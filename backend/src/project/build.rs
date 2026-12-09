@@ -68,7 +68,7 @@ impl Build {
         }
     }
 
-    pub(crate) fn artifacts(&self) -> &BuildArtifacts {
+    pub fn artifacts(&self) -> &BuildArtifacts {
         &self.artifacts
     }
 }

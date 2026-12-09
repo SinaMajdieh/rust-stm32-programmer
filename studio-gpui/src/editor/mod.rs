@@ -3,6 +3,8 @@ mod deploy;
 mod editor;
 mod generation;
 mod quickactions;
+mod resources;
+mod side_panel;
 mod stage;
 
 // Build stage components.
@@ -18,3 +20,6 @@ pub use generation::{GenerationFailed, GenerationProgress, GenerationSuccess, Pr
 
 // Quick-action menu.
 pub use quickactions::{QuickActionMenu, QuickActionMenuEvent};
+
+// TResource-action menu.
+pub use resources::ResourcesMenu;

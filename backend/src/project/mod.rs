@@ -114,7 +114,7 @@ impl Project {
     /// Any unsaved in-memory changes are discarded.
     /// The current project remains unchanged if reloading fails.
     pub fn reload_from_disk(&mut self) -> Result<(), ProjectIoError> {
-        let path = self.project_file();
+        let path = self.config_file();
         let project = Self::open(path)?;
 
         *self = project;
@@ -132,7 +132,7 @@ impl Project {
     pub fn save(&self) -> Result<(), ProjectIoError> {
         self.ensure_root()?;
 
-        let path = self.project_file();
+        let path = self.config_file();
         let contents = toml::to_string_pretty(self)?;
 
         fs::write(&path, contents).map_err(|source| ProjectIoError::Write { path, source })?;
@@ -200,6 +200,10 @@ impl Project {
 
     pub fn generation(&self) -> Option<&Generation> {
         self.generation.as_ref()
+    }
+
+    pub fn build_result(&self) -> Option<&Build> {
+        self.build.as_ref()
     }
 
     /// Returns whether generated source code is available.
@@ -293,8 +297,13 @@ impl Project {
             .is_some_and(|upload| self.has_valid_build() && upload.is_valid_for(build.revision()))
     }
 
+    /// Returns the path to the project root folder.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// Returns the path to the project configuration file.
-    pub fn project_file(&self) -> PathBuf {
+    pub fn config_file(&self) -> PathBuf {
         self.root.join(Self::PROJECT_FILE)
     }
 

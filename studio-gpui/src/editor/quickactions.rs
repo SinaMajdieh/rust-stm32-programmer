@@ -4,12 +4,13 @@ use gpui_kit::{
     Styled, Subscription, WeakEntity, Window,
     assets::IconName,
     base::{Disableable, StyledExt, h_flex, v_flex},
-    component::{ActiveTheme, Colorize, Icon},
+    component::{ActiveTheme, Icon},
     div,
 };
 
 use crate::components::action_button::ActionButton;
 
+#[derive(Debug, Clone)]
 /// Events emitted when a quick-action button is activated.
 pub enum QuickActionMenuEvent {
     /// Requests navigation to the prompt stage.
@@ -49,6 +50,34 @@ impl ButtonStates {
     fn is_disabled(&self, button: &ButtonState) -> bool {
         !button.enabled || (self.is_busy() && !button.loading)
     }
+}
+
+/// Builds a quick-action button with the shared styling, state handling,
+/// and click behavior that emits `event`.
+fn quick_action(
+    id: &'static str,
+    title: &'static str,
+    icon: IconName,
+    event: QuickActionMenuEvent,
+    states: &ButtonStates,
+    state: &ButtonState,
+    cx: &mut Context<QuickActionMenu>,
+) -> ActionButton {
+    ActionButton::new(id)
+        .title(title)
+        .title_style(|s| s.text_base().font_semibold())
+        .icon(Icon::new(icon))
+        .icon_style(|s| s.size_5())
+        .gap_2()
+        .min_h_11()
+        .px_2()
+        .py_1()
+        .rounded_lg()
+        .on_click(cx.listener(move |_, _, _, cx| {
+            cx.emit(event.clone());
+        }))
+        .disabled(states.is_disabled(state))
+        .loading(state.loading)
 }
 
 /// Displays project actions and reflects their availability and loading states.
@@ -130,78 +159,51 @@ impl EventEmitter<QuickActionMenuEvent> for QuickActionMenu {}
 impl Render for QuickActionMenu {
     /// Renders the quick-action buttons with their current availability and loading states.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
+        let border = cx.theme().colors.border;
         let states = &self.button_states;
 
         v_flex()
             .w_full()
-            .gap_4()
+            .gap_3()
             .child(
                 h_flex()
                     .w_full()
                     .items_center()
                     .gap_3()
-                    .child(div().text_xl().font_semibold().child("Quick Actions"))
-                    .child(div().flex_1().h_0p5().bg(theme.colors.border)),
+                    .child(div().text_lg().font_semibold().child("Quick Actions"))
+                    .child(div().flex_1().h_px().bg(border)),
             )
             .child(
                 v_flex()
                     .w_full()
                     .gap_2()
-                    .child(
-                        ActionButton::new("prompt")
-                            .title("Prompt")
-                            .icon(Icon::new(IconName::Sparkle).size_4())
-                            .gap_4()
-                            .min_h_10()
-                            .px_4()
-                            .py_2()
-                            .rounded_lg()
-                            .border_1()
-                            .border_color(theme.colors.border)
-                            .bg(theme.colors.secondary.darken(0.3))
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                cx.emit(QuickActionMenuEvent::Prompt);
-                            }))
-                            .disabled(states.is_disabled(&states.generation))
-                            .loading(states.generation.loading),
-                    )
-                    .child(
-                        ActionButton::new("build")
-                            .title("Build")
-                            .icon(Icon::new(IconName::Hammer).size_4())
-                            .gap_4()
-                            .min_h_10()
-                            .px_4()
-                            .py_2()
-                            .rounded_lg()
-                            .border_1()
-                            .border_color(theme.colors.border)
-                            .bg(theme.colors.secondary.darken(0.3))
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                cx.emit(QuickActionMenuEvent::Build);
-                            }))
-                            .disabled(states.is_disabled(&states.build))
-                            .loading(states.build.loading),
-                    )
-                    .child(
-                        ActionButton::new("deploy")
-                            .title("Deploy")
-                            .icon(Icon::new(IconName::Upload).size_4())
-                            .gap_4()
-                            .min_h_10()
-                            .px_4()
-                            .py_2()
-                            .rounded_lg()
-                            .border_1()
-                            .border_color(theme.colors.border)
-                            .bg(theme.colors.secondary.darken(0.3))
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                cx.emit(QuickActionMenuEvent::Deploy);
-                            }))
-                            .disabled(states.is_disabled(&states.deploy))
-                            .loading(states.deploy.loading),
-                    ),
+                    .child(quick_action(
+                        "prompt",
+                        "Prompt",
+                        IconName::Sparkle,
+                        QuickActionMenuEvent::Prompt,
+                        states,
+                        &states.generation,
+                        cx,
+                    ))
+                    .child(quick_action(
+                        "build",
+                        "Build",
+                        IconName::Hammer,
+                        QuickActionMenuEvent::Build,
+                        states,
+                        &states.build,
+                        cx,
+                    ))
+                    .child(quick_action(
+                        "deploy",
+                        "Deploy",
+                        IconName::Upload,
+                        QuickActionMenuEvent::Deploy,
+                        states,
+                        &states.deploy,
+                        cx,
+                    )),
             )
             .refine_style(&self.style)
     }

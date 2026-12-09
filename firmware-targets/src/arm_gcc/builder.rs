@@ -50,6 +50,11 @@ impl BuildArtifacts {
     pub fn map(&self) -> &Path {
         &self.map
     }
+
+    /// Returns the root path to the artifacts.
+    pub fn root(&self) -> Option<&Path> {
+        self.elf().parent()
+    }
 }
 
 /// Identifies the build stage at which an error occurred.

@@ -8,7 +8,7 @@ use gpui_kit::{
 
 use crate::{
     editor::{
-        BuildFailed, BuildProgress, BuildSuccess,
+        BuildFailed, BuildProgress, BuildSuccess, ResourcesMenu,
         compile::{fail::BuildFailEvent, success::BuildSuccessEvent},
         stage::{StageState, StageView},
     },
@@ -88,15 +88,7 @@ impl Build {
                     cx.emit(BuildEvent::ContinueToDeploy);
                 }
                 BuildSuccessEvent::ViewFiles => {
-                    let Some(project) = this.project.upgrade() else {
-                        eprint!("Project is no longer valid");
-                        return;
-                    };
-
-                    let file = &project.read(cx).root;
-                    if let Err(error) = open::that(file) {
-                        eprint!("Failed to open files: {error}");
-                    }
+                    ResourcesMenu::open_artifacts(&this.project, cx);
                 }
             },
         );
@@ -112,15 +104,7 @@ impl Build {
                     this.build(cx);
                 }
                 BuildFailEvent::EditCode => {
-                    let Some(project) = this.project.upgrade() else {
-                        eprint!("Project is no longer valid");
-                        return;
-                    };
-
-                    let file = project.read(cx).project_file();
-                    if let Err(error) = open::that(file) {
-                        eprint!("Failed to open generated file: {error}");
-                    }
+                    ResourcesMenu::open_code(&this.project, cx);
                 }
             },
         );

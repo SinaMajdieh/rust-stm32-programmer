@@ -116,6 +116,21 @@ impl Prompt {
         });
     }
 
+    pub fn set_model(&self, selected_model: ModelId, window: &mut Window, cx: &mut Context<Self>) {
+        let llm = &cx.global::<Settings>().config.llm;
+
+        let selected_index = llm
+            .generator
+            .available_models
+            .iter()
+            .position(|model| model.id() == selected_model)
+            .map(IndexPath::new);
+
+        self.models.update(cx, |models, cx| {
+            models.set_selected_index(selected_index, window, cx);
+        });
+    }
+
     /// Validates the form and emits a generation request.
     pub(crate) fn generate(&mut self, cx: &mut Context<Self>) {
         let prompt = self.prompt.read(cx).text().to_string().trim().to_owned();
